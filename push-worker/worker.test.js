@@ -19,13 +19,16 @@ test('ημερομηνίες', () => {
   assert.equal(n('2027-03-28T10:00Z'), '2027-04-03T17:00:00.000Z', 'θερινή ώρα');
   assert.equal(n('2027-01-02T10:00Z', true), '2027-01-07T18:00:00.000Z', 'ο μήνας έκλεισε: μόνο το αποτέλεσμα');
   assert.equal(n('2027-01-20T10:00Z', true), '2027-02-03T18:00:00.000Z');
+  const only = (t, d, c) => iso(next(at(t), d, 20, A, c));
+  assert.equal(only('2027-01-03T18:00Z', [3, null, 7]), '2027-01-07T18:00:00.000Z', 'χωρίς υπενθύμιση');
+  assert.equal(only('2027-01-02T10:00Z', [3, 5, null], true), '2027-02-03T18:00:00.000Z', 'κλειστός μήνας, χωρίς αποτέλεσμα');
   assert.equal(iso(next(at('2027-02-20T10:00Z'), [20, 25, 28], 9, 'Australia/Sydney')), '2027-02-24T22:00:00.000Z');
 });
 test('εγγραφή, έλεγχοι, διαγραφή', async () => {
   const { key } = await (await call('GET', '/key')).json();
   assert.equal(Buffer.from(key, 'base64url').length, 65);
   assert.equal((await call('POST', '/sub', sub, 'https://evil.example')).status, 403);
-  for (const bad of [{ endpoint: 'https://evil.example/x' }, { endpoint: 'https://fcm.googleapis.com.evil.example/x' }, { endpoint: 'http://fcm.googleapis.com/x' }, { days: [3, 5, 31] }, { days: [5, 3, 7] }, { days: 5 }, { hour: '20' }, { tz: 'Mars/X' }]) assert.equal((await call('POST', '/sub', { ...sub, ...bad })).status, 400);
+  for (const bad of [{ endpoint: 'https://evil.example/x' }, { endpoint: 'https://fcm.googleapis.com.evil.example/x' }, { endpoint: 'http://fcm.googleapis.com/x' }, { days: [3, 5, 31] }, { days: [5, 3, 7] }, { days: 5 }, { days: [null, null, null] }, { days: [7, null, 3] }, { hour: '20' }, { tz: 'Mars/X' }]) assert.equal((await call('POST', '/sub', { ...sub, ...bad })).status, 400);
   assert.equal((await call('POST', '/sub', { ...sub, income: 2500 })).status, 204);
   assert.deepEqual(Object.keys(rows()[0]), ['endpoint', 'days', 'hour', 'tz', 'next_at']);
   await call('POST', '/sub', { ...sub, days: [4, 6, 9] }); assert.equal(rows().length, 1); assert.equal(rows()[0].days, '4,6,9');
@@ -41,5 +44,7 @@ test('αποστολή: υπογραφή VAPID, κενό σώμα, επανάλ�
   const pub = await crypto.subtle.importKey('raw', Buffer.from(k, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
   assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(s, 'base64url'), Buffer.from(h + '.' + p)));
   assert.equal(JSON.parse(Buffer.from(p, 'base64url')).aud, 'https://fcm.googleapis.com');
+  await call('POST', '/sub', { ...sub, days: [null, null, 9] }); assert.equal(rows()[0].days, ',,9');
+  const w = rows()[0].next_at; status = 201; await send(env, w); assert.equal(new Date(rows()[0].next_at).getUTCDate(), 9);
   status = 410; await send(env, rows()[0].next_at); assert.equal(rows().length, 0);
 });

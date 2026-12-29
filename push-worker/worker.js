@@ -15,10 +15,12 @@ function utc(y, m, d, h, tz) {
   for (let i = 0; i < 2; i++) { const l = local(t, tz); t += want - Date.UTC(l.year, l.month - 1, l.day, l.hour, l.minute); }
   return t;
 }
-// days = [προτροπή, υπενθύμιση, αποτέλεσμα]. Αν ο μήνας έχει κλείσει, μένει μόνο το αποτέλεσμα.
+// days = [προτροπή, υπενθύμιση, αποτέλεσμα]. null = δεν τη θέλει.
+// Αν ο μήνας έχει κλείσει, μένει μόνο το αποτέλεσμα.
 export function next(now, days, hour, tz, closed = false) {
   const l = local(now, tz);
   for (let i = 0; i < 3; i++) for (const [j, day] of days.entries()) {
+    if (day == null) continue;
     const t = utc(l.year, l.month - 1 + i, day, hour, tz);
     if (t > now && !(closed && i === 0 && j < 2)) return t;
   }
@@ -54,7 +56,7 @@ export async function send(env, now = Date.now()) {
   if (!results.length) return 0;
   const tokens = {};
   const done = await Promise.all(results.map(async s => {
-    const advance = () => env.DB.prepare('UPDATE reminders SET next_at = ? WHERE endpoint = ?').bind(next(now, s.days.split(',').map(Number), s.hour, s.tz), s.endpoint);
+    const advance = () => env.DB.prepare('UPDATE reminders SET next_at = ? WHERE endpoint = ?').bind(next(now, s.days.split(',').map(x => x ? +x : null), s.hour, s.tz), s.endpoint);
     if (now - s.next_at > GIVE_UP) return advance();
     try {
       const aud = new URL(s.endpoint).origin;
@@ -73,7 +75,7 @@ const endpointOk = e => { try { const u = new URL(e); return e.length < 1000 && 
 const tzOk = t => { try { return typeof t === 'string' && t.length < 64 && !!new Intl.DateTimeFormat('en-US', { timeZone: t }); } catch { return false; } };
 const int = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
 
-const daysOk = d => Array.isArray(d) && d.length === 3 && d.every(x => int(x, 1, 28)) && d[0] < d[1] && d[1] < d[2];
+const daysOk = d => { if (!Array.isArray(d) || d.length !== 3) return false; const on = d.filter(x => x !== null); return on.length > 0 && on.every((x, i) => int(x, 1, 28) && (!i || on[i - 1] < x)); };
 
 export default {
   async fetch(req, env) {

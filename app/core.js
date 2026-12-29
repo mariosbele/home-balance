@@ -68,9 +68,16 @@
   }
   const blank = () => ({ v: 1, house: 'Το σπίτι μου', cfg: { income: 0, incomeBy: {}, fun: 0, fixed: [{ name: 'Ενοίκιο / Δόση', amount: 0 }] },
     goals: [{ id: 'g0', name: 'Αποθεματικό ασφαλείας', target: 0, pct: 100, base: 0 }], assets: [], entries: {}, notify: { on: false, days: [3, 5, 7], hour: 20, hide: false } });
-  // τρεις ημέρες, πάντα σε σειρά, από 1 έως 28. Παλιότερα υπήρχε μία μόνο ημέρα.
-  const order = (d, i) => { d = d.slice(); d[i] = Math.min(26 + i, Math.max(1 + i, d[i])); for (let j = i + 1; j < 3; j++) d[j] = Math.max(d[j], d[j - 1] + 1); for (let j = i - 1; j >= 0; j--) d[j] = Math.min(d[j], d[j + 1] - 1); return d; };
+  // [προτροπή, υπενθύμιση, αποτέλεσμα], από 1 έως 28 και πάντα σε σειρά. null = δεν τη θέλει.
+  const slot = (d, i) => { const on = j => d[j] != null, b = [0, 1, 2].filter(j => j < i && on(j)).length, a = [0, 1, 2].filter(j => j > i && on(j)).length; return [1 + b, 28 - a]; };
+  const order = (d, i) => {
+    d = d.slice(); if (d[i] == null) return d;
+    const [lo, hi] = slot(d, i); d[i] = Math.min(hi, Math.max(lo, d[i]));
+    for (let j = i + 1, p = d[i]; j < 3; j++) if (d[j] != null) p = d[j] = Math.max(d[j], p + 1);
+    for (let j = i - 1, p = d[i]; j >= 0; j--) if (d[j] != null) p = d[j] = Math.min(d[j], p - 1);
+    return d;
+  };
   const upgrade = s => { const n = s.notify; if (!Array.isArray(n.days)) { const d = Math.min(24, n.day || 5); n.days = d === 5 ? [3, 5, 7] : [d, d + 2, d + 4]; delete n.day; n.synced = 0; } return s; };
-  const kind = (days, day) => day >= days[2] ? 'result' : day >= days[1] ? 'remind' : 'fill';
-  root.HB = { order, upgrade, kind, key, income, blank, M, S, sum, cents, add, name, short, month, keys, pace, close, current, got, goal, eur, note };
+  const kind = (days, day) => ['fill', 'remind', 'result'][[2, 1, 0].find(i => days[i] != null && day >= days[i]) ?? Math.max(0, days.findIndex(x => x != null))];
+  root.HB = { slot, order, upgrade, kind, key, income, blank, M, S, sum, cents, add, name, short, month, keys, pace, close, current, got, goal, eur, note };
 })(globalThis);
