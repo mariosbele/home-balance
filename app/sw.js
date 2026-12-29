@@ -1,5 +1,5 @@
 // Άλλαζε το VERSION σε κάθε αλλαγή αρχείου του app, αλλιώς οι χρήστες μένουν στην παλιά έκδοση.
-const VERSION = '3';
+const VERSION = '4';
 importScripts('config.js', 'core.js', 'store.js');
 const CACHE = 'hb-app-' + VERSION;
 const FILES = ['./', 'app.css', 'app.js', 'config.js', 'core.js', 'store.js', 'xlsx.js', 'manifest.webmanifest', 'icon-192.png', '../logo.png',
@@ -15,7 +15,7 @@ self.addEventListener('push', e => e.waitUntil((async () => {
   let n = { title: 'Home Balance', body: 'Ώρα για τη γραμμή του μήνα. Θέλει 2 λεπτά.' }, url = './#new';
   try {
     const s = await HBStore.load(), d = new Date(), k = HB.key(d);
-    if (s) { n = HB.note(s, k, d.getDate() >= s.notify.day + 3); if (s.entries[k]) url = './#month'; }
+    if (s) { n = HB.note(s, k, HB.kind(HB.upgrade(s).notify.days, d.getDate())); if (s.entries[k]) url = './#month'; }
   } catch {}
   await self.registration.showNotification(n.title, { body: n.body, icon: 'icon-192.png', tag: 'hb-month', lang: 'el', data: { url } });
 })()));

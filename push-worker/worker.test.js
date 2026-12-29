@@ -6,26 +6,29 @@ const prepare = q => { let a = []; const run = () => { const st = sql.prepare(q)
   return { bind(...x) { a = x; return this; }, all: async () => run(), run: async () => run(), first: async () => run().results[0] ?? null, run_: run }; };
 const env = { DB: { prepare, batch: async l => l.map(s => s.run_()) } }, O = 'https://homebalance.gr';
 const call = (method, path, body, origin = O) => worker.fetch(new Request('https://w.dev' + path, { method, headers: { Origin: origin }, body: body && JSON.stringify(body) }), env);
-const iso = t => new Date(t).toISOString(), rows = () => sql.prepare('SELECT * FROM subs').all();
-const E1 = 'https://fcm.googleapis.com/fcm/send/abc', sub = { endpoint: E1, day: 5, hour: 20, tz: 'Europe/Athens' };
+const iso = t => new Date(t).toISOString(), rows = () => sql.prepare('SELECT * FROM reminders').all();
+const E1 = 'https://fcm.googleapis.com/fcm/send/abc', sub = { endpoint: E1, days: [3, 5, 7], hour: 20, tz: 'Europe/Athens' };
 
 test('ημερομηνίες', () => {
   const A = 'Europe/Athens', at = s => Date.parse(s);
-  assert.equal(iso(next(at('2026-12-29T20:00Z'), 5, 20, A)), '2027-01-05T18:00:00.000Z');
-  assert.equal(iso(next(at('2027-01-05T18:00Z'), 5, 20, A)), '2027-01-08T18:00:00.000Z');
-  assert.equal(iso(next(at('2027-01-08T18:00Z'), 5, 20, A)), '2027-02-05T18:00:00.000Z');
-  assert.equal(iso(next(at('2027-03-28T10:00Z'), 5, 20, A)), '2027-04-05T17:00:00.000Z', 'θερινή ώρα');
-  assert.equal(iso(next(at('2027-02-20T10:00Z'), 25, 9, 'Australia/Sydney')), '2027-02-24T22:00:00.000Z');
-  assert.equal(iso(next(at('2027-01-02T10:00Z'), 5, 20, A, true)), '2027-01-08T18:00:00.000Z', 'ο μήνας έκλεισε νωρίς');
+  const D = [3, 5, 7], n = (t, ...a) => iso(next(at(t), D, 20, A, ...a));
+  assert.equal(n('2026-12-29T20:00Z'), '2027-01-03T18:00:00.000Z');
+  assert.equal(n('2027-01-03T18:00Z'), '2027-01-05T18:00:00.000Z');
+  assert.equal(n('2027-01-05T18:00Z'), '2027-01-07T18:00:00.000Z');
+  assert.equal(n('2027-01-07T18:00Z'), '2027-02-03T18:00:00.000Z');
+  assert.equal(n('2027-03-28T10:00Z'), '2027-04-03T17:00:00.000Z', 'θερινή ώρα');
+  assert.equal(n('2027-01-02T10:00Z', true), '2027-01-07T18:00:00.000Z', 'ο μήνας έκλεισε: μόνο το αποτέλεσμα');
+  assert.equal(n('2027-01-20T10:00Z', true), '2027-02-03T18:00:00.000Z');
+  assert.equal(iso(next(at('2027-02-20T10:00Z'), [20, 25, 28], 9, 'Australia/Sydney')), '2027-02-24T22:00:00.000Z');
 });
 test('εγγραφή, έλεγχοι, διαγραφή', async () => {
   const { key } = await (await call('GET', '/key')).json();
   assert.equal(Buffer.from(key, 'base64url').length, 65);
   assert.equal((await call('POST', '/sub', sub, 'https://evil.example')).status, 403);
-  for (const bad of [{ endpoint: 'https://evil.example/x' }, { endpoint: 'https://fcm.googleapis.com.evil.example/x' }, { endpoint: 'http://fcm.googleapis.com/x' }, { day: 31 }, { hour: '20' }, { tz: 'Mars/X' }]) assert.equal((await call('POST', '/sub', { ...sub, ...bad })).status, 400);
+  for (const bad of [{ endpoint: 'https://evil.example/x' }, { endpoint: 'https://fcm.googleapis.com.evil.example/x' }, { endpoint: 'http://fcm.googleapis.com/x' }, { days: [3, 5, 31] }, { days: [5, 3, 7] }, { days: 5 }, { hour: '20' }, { tz: 'Mars/X' }]) assert.equal((await call('POST', '/sub', { ...sub, ...bad })).status, 400);
   assert.equal((await call('POST', '/sub', { ...sub, income: 2500 })).status, 204);
-  assert.deepEqual(Object.keys(rows()[0]), ['endpoint', 'day', 'hour', 'tz', 'next_at']);
-  await call('POST', '/sub', { ...sub, day: 7 }); assert.equal(rows().length, 1); assert.equal(rows()[0].day, 7);
+  assert.deepEqual(Object.keys(rows()[0]), ['endpoint', 'days', 'hour', 'tz', 'next_at']);
+  await call('POST', '/sub', { ...sub, days: [4, 6, 9] }); assert.equal(rows().length, 1); assert.equal(rows()[0].days, '4,6,9');
   assert.equal((await call('DELETE', '/sub', { endpoint: E1 })).status, 204); assert.equal(rows().length, 0);
 });
 test('αποστολή: υπογραφή VAPID, κενό σώμα, επανάληψη, καθάρισμα', async t => {

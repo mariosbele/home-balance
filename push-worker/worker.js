@@ -1,10 +1,9 @@
-// Home Balance: στέλνει ένα ΚΕΝΟ σήμα push την ημέρα ενημέρωσης και 3 μέρες μετά.
-// Δεν γνωρίζει ποσά, όνομα ή email. Κρατά μόνο: διεύθυνση συσκευής, ημέρα, ώρα, ζώνη ώρας, επόμενη αποστολή.
+// Home Balance: στέλνει ένα ΚΕΝΟ σήμα push τις τρεις ημέρες του μήνα που διάλεξε ο χρήστης.
+// Δεν γνωρίζει ποσά, όνομα ή email. Κρατά μόνο: διεύθυνση συσκευής, τρεις ημέρες, ώρα, ζώνη ώρας, επόμενη αποστολή.
 const ORIGINS = ['https://homebalance.gr', 'https://www.homebalance.gr'];
 const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)+push\.apple\.com|([a-z0-9-]+\.)+notify\.windows\.com)$/;
 const BATCH = 40;          // το δωρεάν πλάνο επιτρέπει 50 εξωτερικές κλήσεις ανά εκτέλεση
 const GIVE_UP = 6 * 36e5;  // μετά από 6 ώρες αποτυχίας, πάμε στην επόμενη ημερομηνία
-const REPORT = 3;          // ημέρες μετά την υπενθύμιση
 
 const fmt = {};
 function local(ms, tz) {
@@ -16,13 +15,12 @@ function utc(y, m, d, h, tz) {
   for (let i = 0; i < 2; i++) { const l = local(t, tz); t += want - Date.UTC(l.year, l.month - 1, l.day, l.hour, l.minute); }
   return t;
 }
-export function next(now, day, hour, tz, skipReminder = false) {
+// days = [προτροπή, υπενθύμιση, αποτέλεσμα]. Αν ο μήνας έχει κλείσει, μένει μόνο το αποτέλεσμα.
+export function next(now, days, hour, tz, closed = false) {
   const l = local(now, tz);
-  for (let i = 0; i < 3; i++) for (const extra of [0, REPORT]) {
-    const t = utc(l.year, l.month - 1 + i, day + extra, hour, tz);
-    if (t <= now) continue;
-    if (skipReminder && !extra && i === 0) continue;
-    return t;
+  for (let i = 0; i < 3; i++) for (const [j, day] of days.entries()) {
+    const t = utc(l.year, l.month - 1 + i, day, hour, tz);
+    if (t > now && !(closed && i === 0 && j < 2)) return t;
   }
 }
 
@@ -30,8 +28,8 @@ const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, 
 let ready;
 async function setup(db) {
   await db.batch([
-    db.prepare('CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, day INTEGER NOT NULL, hour INTEGER NOT NULL, tz TEXT NOT NULL, next_at INTEGER NOT NULL)'),
-    db.prepare('CREATE INDEX IF NOT EXISTS subs_next ON subs (next_at)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS reminders (endpoint TEXT PRIMARY KEY, days TEXT NOT NULL, hour INTEGER NOT NULL, tz TEXT NOT NULL, next_at INTEGER NOT NULL)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS reminders_next ON reminders (next_at)'),
     db.prepare('CREATE TABLE IF NOT EXISTS vapid (id INTEGER PRIMARY KEY CHECK (id = 1), pub TEXT NOT NULL, jwk TEXT NOT NULL)'),
   ]);
   let row = await db.prepare('SELECT pub, jwk FROM vapid WHERE id = 1').first();
@@ -52,17 +50,17 @@ async function auth(v, aud, now) {
 }
 export async function send(env, now = Date.now()) {
   const v = await init(env);
-  const { results } = await env.DB.prepare('SELECT * FROM subs WHERE next_at <= ? ORDER BY next_at LIMIT ?').bind(now, BATCH).all();
+  const { results } = await env.DB.prepare('SELECT * FROM reminders WHERE next_at <= ? ORDER BY next_at LIMIT ?').bind(now, BATCH).all();
   if (!results.length) return 0;
   const tokens = {};
   const done = await Promise.all(results.map(async s => {
-    const advance = () => env.DB.prepare('UPDATE subs SET next_at = ? WHERE endpoint = ?').bind(next(now, s.day, s.hour, s.tz), s.endpoint);
+    const advance = () => env.DB.prepare('UPDATE reminders SET next_at = ? WHERE endpoint = ?').bind(next(now, s.days.split(',').map(Number), s.hour, s.tz), s.endpoint);
     if (now - s.next_at > GIVE_UP) return advance();
     try {
       const aud = new URL(s.endpoint).origin;
       const r = await fetch(s.endpoint, { method: 'POST', redirect: 'manual', headers: { Authorization: await (tokens[aud] ||= auth(v, aud, now)), TTL: '86400', Urgency: 'normal', 'Content-Length': '0' } });
       if (r.ok) return advance();
-      if ([404, 410].includes(r.status)) return env.DB.prepare('DELETE FROM subs WHERE endpoint = ?').bind(s.endpoint);
+      if ([404, 410].includes(r.status)) return env.DB.prepare('DELETE FROM reminders WHERE endpoint = ?').bind(s.endpoint);
     } catch {}
     return null; // προσωρινό πρόβλημα: ξαναδοκιμάζει στην επόμενη εκτέλεση
   }));
@@ -74,6 +72,8 @@ export async function send(env, now = Date.now()) {
 const endpointOk = e => { try { const u = new URL(e); return e.length < 1000 && u.protocol === 'https:' && !u.port && PUSH_HOSTS.test(u.hostname); } catch { return false; } };
 const tzOk = t => { try { return typeof t === 'string' && t.length < 64 && !!new Intl.DateTimeFormat('en-US', { timeZone: t }); } catch { return false; } };
 const int = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
+
+const daysOk = d => Array.isArray(d) && d.length === 3 && d.every(x => int(x, 1, 28)) && d[0] < d[1] && d[1] < d[2];
 
 export default {
   async fetch(req, env) {
@@ -88,10 +88,10 @@ export default {
     try { b = raw.length < 3000 && JSON.parse(raw); } catch {}
     if (!b || !endpointOk(b.endpoint)) return reply(400, { error: 'endpoint' });
     await init(env);
-    if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM subs WHERE endpoint = ?').bind(b.endpoint).run(); return reply(204); }
-    if (!int(b.day, 1, 25) || !int(b.hour, 0, 23) || !tzOk(b.tz)) return reply(400, { error: 'schedule' });
-    await env.DB.prepare('INSERT INTO subs (endpoint, day, hour, tz, next_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (endpoint) DO UPDATE SET day = ?2, hour = ?3, tz = ?4, next_at = ?5')
-      .bind(b.endpoint, b.day, b.hour, b.tz, next(Date.now(), b.day, b.hour, b.tz, b.closed === true)).run();
+    if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM reminders WHERE endpoint = ?').bind(b.endpoint).run(); return reply(204); }
+    if (!daysOk(b.days) || !int(b.hour, 0, 23) || !tzOk(b.tz)) return reply(400, { error: 'schedule' });
+    await env.DB.prepare('INSERT INTO reminders (endpoint, days, hour, tz, next_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (endpoint) DO UPDATE SET days = ?2, hour = ?3, tz = ?4, next_at = ?5')
+      .bind(b.endpoint, b.days.join(), b.hour, b.tz, next(Date.now(), b.days, b.hour, b.tz, b.closed === true)).run();
     return reply(204);
   },
   async scheduled(_, env) { await send(env); },

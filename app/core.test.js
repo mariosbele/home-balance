@@ -13,4 +13,7 @@ a.equal(H.month(s.cfg,{card:2000,power:100}).short,298);
 // αλλαγή ρυθμίσεων και διόρθωση παλιού μήνα δεν ξαναγράφουν το ιστορικό
 s.cfg.fun=300; s.goals[0].pct=10; a.equal(H.month(s.cfg,s.entries['2026-05']).saved,527);
 H.close(s,'2026-05',{card:504,power:71}); a.equal(s.entries['2026-05'].alloc.g0,313.5);
+// ημέρες ειδοποιήσεων: πάντα σε σειρά και έως 28
+a.deepEqual(H.order([6,5,7],0),[6,7,8]);a.deepEqual(H.order([3,5,4],2),[2,3,4]);a.deepEqual(H.order([26,5,7],0),[26,27,28]);a.deepEqual(H.order([3,5,3],2),[1,2,3]);
+a.deepEqual(H.upgrade({notify:{day:10}}).notify.days,[10,12,14]);a.deepEqual([3,4,5,6,7,20].map(d=>H.kind([3,5,7],d)),['fill','fill','remind','remind','result','result']);
 console.log('OK');

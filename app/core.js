@@ -51,11 +51,14 @@
   }
   const eur = n => Math.round(n).toLocaleString('el-GR') + '\u00a0€';
   // Κείμενο ειδοποίησης: γράφεται ΠΑΝΩ στη συσκευή, από τα τοπικά δεδομένα
-  function note(s, k, again) {
+  // kind: fill (προτροπή), remind (υπενθύμιση), result (αποτέλεσμα)
+  function note(s, k, kind) {
     const e = s.entries[k], mn = name(k).split(' ')[0];
-    if (!e) return again
-      ? { title: 'Ο ' + mn + ' περιμένει ακόμη', body: 'Δύο ποσά λείπουν: πιστωτική και ρεύμα. Θέλει 2 λεπτά.' }
-      : { title: 'Ώρα για τη γραμμή του μήνα', body: 'Βγήκαν πιστωτική και ρεύμα; Συμπλήρωσε τον μήνα «' + mn + '» σε 2 λεπτά.' };
+    if (!e) return {
+      fill: { title: 'Ώρα για τη γραμμή του μήνα', body: 'Βγήκαν πιστωτική και ρεύμα; Συμπλήρωσε τον μήνα «' + mn + '» σε 2 λεπτά.' },
+      remind: { title: 'Ο ' + mn + ' περιμένει ακόμη', body: 'Δύο ποσά λείπουν: πιστωτική και ρεύμα. Θέλει 2 λεπτά.' },
+      result: { title: mn + ': δεν βγήκε αποτέλεσμα', body: 'Ο μήνας δεν έχει συμπληρωθεί. Γράψε τα δύο ποσά και το βλέπεις αμέσως.' },
+    }[kind || 'fill'];
     const r = month(s.cfg, e);
     if (s.notify.hide) return { title: 'Η αναφορά σου είναι έτοιμη', body: mn + ': δες πόσα αποταμίευσες και πού πάνε οι στόχοι σου.' };
     if (r.short) return { title: mn + ': έλλειμμα ' + eur(r.short), body: 'Τα έξοδα πέρασαν το εισόδημα. Δες τι άλλαξε αυτόν τον μήνα.' };
@@ -64,6 +67,10 @@
     return { title: mn + ': αποταμίευσες ' + eur(r.saved), body: Math.round(r.pct * 100) + '% του εισοδήματος.' + (g ? ' Στόχος «' + g.name + '»: ' + Math.round(goal(s, g).progress * 100) + '%.' : '') };
   }
   const blank = () => ({ v: 1, house: 'Το σπίτι μου', cfg: { income: 0, incomeBy: {}, fun: 0, fixed: [{ name: 'Ενοίκιο / Δόση', amount: 0 }] },
-    goals: [{ id: 'g0', name: 'Αποθεματικό ασφαλείας', target: 0, pct: 100, base: 0 }], assets: [], entries: {}, notify: { on: false, day: 5, hour: 20, hide: false } });
-  root.HB = { key, income, blank, M, S, sum, cents, add, name, short, month, keys, pace, close, current, got, goal, eur, note };
+    goals: [{ id: 'g0', name: 'Αποθεματικό ασφαλείας', target: 0, pct: 100, base: 0 }], assets: [], entries: {}, notify: { on: false, days: [3, 5, 7], hour: 20, hide: false } });
+  // τρεις ημέρες, πάντα σε σειρά, από 1 έως 28. Παλιότερα υπήρχε μία μόνο ημέρα.
+  const order = (d, i) => { d = d.slice(); d[i] = Math.min(26 + i, Math.max(1 + i, d[i])); for (let j = i + 1; j < 3; j++) d[j] = Math.max(d[j], d[j - 1] + 1); for (let j = i - 1; j >= 0; j--) d[j] = Math.min(d[j], d[j + 1] - 1); return d; };
+  const upgrade = s => { const n = s.notify; if (!Array.isArray(n.days)) { const d = Math.min(24, n.day || 5); n.days = d === 5 ? [3, 5, 7] : [d, d + 2, d + 4]; delete n.day; n.synced = 0; } return s; };
+  const kind = (days, day) => day >= days[2] ? 'result' : day >= days[1] ? 'remind' : 'fill';
+  root.HB = { order, upgrade, kind, key, income, blank, M, S, sum, cents, add, name, short, month, keys, pace, close, current, got, goal, eur, note };
 })(globalThis);
