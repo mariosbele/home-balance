@@ -1,0 +1,17 @@
+name = "homebalance-push"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# κάθε 5 λεπτά κοιτά ποιος έχει σειρά
+[triggers]
+crons = ["*/5 * * * *"]
+
+# χωρίς database_id: το wrangler (4.45+) δημιουργεί τη βάση στο πρώτο deploy
+[[d1_databases]]
+binding = "DB"
+database_name = "homebalance-push"
+
+# δεν κρατάμε logs με διευθύνσεις συσκευών
+[observability]
+enabled = false

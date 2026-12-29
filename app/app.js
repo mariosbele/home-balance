@@ -1,0 +1,169 @@
+// Home Balance app: οθόνες και ενέργειες. Οι υπολογισμοί είναι στο core.js.
+{
+const $=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),{eur}=HB;
+let now=HB.key(new Date());
+const uid=()=>'g'+Math.random().toString(36).slice(2,8);
+const CATS=['Σούπερ μάρκετ','Φαγητό έξω','Μεταφορές','Υγεία','Άλλα'];
+function sample(){
+  const s={house:'Το σπίτι μου',cfg:{income:2500,fun:600,fixed:[['Ενοίκιο / Δόση',550],['Κινητά / Internet',30],['Ασφάλειες',100],['Συνδρομές',18]].map(([name,amount])=>({name,amount}))},
+    goals:[['Σπίτι',40000,50,17500],['Ασφαλείας',9000,20,1500],['Ταξίδια',5000,20,500],['Παιδικά',3000,10,200]].map(([name,target,pct,base],i)=>({id:'g'+i,name,target,pct,base})),
+    assets:[{name:'ETF',value:1180,cost:1000},{name:'Αμοιβαίο κεφάλαιο',value:2150,cost:1900}],
+    entries:{},demo:true,notify:{on:false,day:5,hour:20,hide:false}};
+  [[352,55],[604,71],[480,96],[415,62],[530,58]].forEach(([card,power],i)=>HB.close(s,HB.add(now,i-5),{card,power}));
+  return s;
+}
+const blank=HB.blank;
+const ok=s=>s&&s.cfg&&Array.isArray(s.cfg.fixed)&&Array.isArray(s.goals)&&Array.isArray(s.assets)&&s.entries&&s.notify;
+let s,tab='month',sel=null,draft=null,msg='',ask='',found=null,busy=false,fresh=false;
+const save=()=>HBStore.save(s).catch(()=>{push({title:'Δεν αποθηκεύτηκε',body:'Ο browser δεν επιτρέπει αποθήκευση. Δοκίμασε εκτός ιδιωτικής περιήγησης.'})});
+// --- συσκευή, εγκατάσταση, ειδοποιήσεις
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let prompt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;if(s&&!draft)draw(1)});
+const canPush=()=>!!HB_PUSH&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const api=async(method,path,body)=>{const x=await fetch(HB_PUSH+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body&&JSON.stringify(body)});if(!x.ok)throw Error('push '+x.status);return x};
+const b64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function subscribe(){
+  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64((await(await api('GET','/key')).json()).key)});
+  // φεύγουν μόνο: διεύθυνση συσκευής, ημέρα, ώρα, ζώνη ώρας και αν ο μήνας έκλεισε πριν την υπενθύμιση
+  const d=new Date();
+  await api('POST','/sub',{endpoint:sub.endpoint,day:s.notify.day,hour:s.notify.hour,tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Athens',closed:!!s.entries[HB.key(d)]&&d.getDate()<=s.notify.day});
+  s.notify.synced=Date.now();await save();
+}
+async function unsubscribe(){
+  const sub=await(await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if(sub){await api('DELETE','/sub',{endpoint:sub.endpoint});await sub.unsubscribe()}
+}
+const sync=()=>s.notify.on&&canPush()&&Notification.permission==='granted'?subscribe().catch(()=>{s.notify.synced=0;save()}):0;
+async function share(name,type,text){
+  const f=new File([text],name,{type});
+  if((ios||/Android/.test(navigator.userAgent))&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return true}catch(e){if(e.name==='AbortError')return false}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);return true;
+}
+const calendar=()=>{const n=s.notify,p=x=>String(x).padStart(2,'0'),d=new Date();if(d.getDate()>n.day)d.setMonth(d.getMonth()+1,1);const at=d.getFullYear()+p(d.getMonth()+1)+p(n.day)+'T'+p(n.hour);
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Home Balance//EL','BEGIN:VEVENT','UID:home-balance-monthly@homebalance.gr','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART:'+at+'0000','DTEND:'+at+'1000','RRULE:FREQ=MONTHLY;BYMONTHDAY='+n.day,'SUMMARY:Home Balance: η γραμμή του μήνα','DESCRIPTION:Πιστωτική και ρεύμα. 2 λεπτά. https://homebalance.gr/app/','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Home Balance','TRIGGER:PT0S','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n')};
+const guide=()=>installed()?'':ios?`<div class="box"><h2>Βάλ' το στο iPhone</h2><ol><li>Άνοιξε το μενού Κοινή χρήση του Safari.</li><li>Διάλεξε «Προσθήκη στην οθόνη Αφετηρίας».</li><li>Άνοιξε το Home Balance από το εικονίδιο.</li></ol><p>Κάν' το πριν γράψεις ποσά: η εγκατεστημένη εφαρμογή κρατά δικά της δεδομένα, χωριστά από το Safari.</p></div>`:prompt?`<div class="box"><h2>Εγκατάσταση στη συσκευή</h2><p>Ανοίγει σαν κανονική εφαρμογή και δουλεύει χωρίς σύνδεση.</p><button class="dark" data-a="install" style="margin-top:12px">Εγκατάσταση</button></div>`:'';
+const starts=()=>`<div class="acts"><button class="dark" data-a="wipe:blank">Ξεκινάω από το μηδέν</button><label class="file alt">Φέρνω το Excel μου<input type="file" id="xlsx" accept=".xlsx"></label></div>`;
+const upcoming=()=>{const d=new Date(),n=s.notify,at=(m,x)=>new Date(d.getFullYear(),d.getMonth()+m,x,n.hour);return [at(0,n.day),at(0,n.day+3),at(1,n.day)].find(x=>x>d)};
+
+// 1.234,56 και 1234.56 διαβάζονται σωστά
+const num=v=>{v=String(v).trim().replace(/[€\s]/g,'');if(!v)return null;if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(v))v=v.replace(/\./g,'');return /^\d+(\.\d+)?$/.test(v)?+v:NaN};
+const show=n=>n==null?'':String(n).replace('.',',');
+const pend=()=>{const k=HB.keys(s).pop();if(!k)return now;const n=HB.add(k,1);return n<=now?n:null};
+const inp=(id,l,v,h='')=>`<label for="${id}">${l} ${h?`<small>${h}</small>`:''}<input id="${id}" inputmode="decimal" autocomplete="off" value="${esc(show(v))}"></label>`;
+
+const V={
+month(){
+  if(draft)return form();
+  const ks=HB.keys(s),p=pend();
+  if(!sel||!s.entries[sel])sel=ks.at(-1);
+  if(!sel){
+    if(fresh){$('hero').innerHTML='<h1>Καλώς ήρθες</h1><div class="big">2 λεπτά</div><p>Τόσο θέλει κάθε μήνας. Γράφεις πιστωτική και ρεύμα, βλέπεις πόσα αποταμίευσες.</p>';
+      return guide()+`<section><h2>Πώς θέλεις να ξεκινήσεις;</h2><p>Τα ποσά σου μένουν σε αυτή τη συσκευή. Δεν στέλνονται πουθενά.</p>${starts()}<div class="acts"><button class="alt" data-a="wipe:sample">Δείξε μου ένα παράδειγμα</button></div><p class="err" role="alert">${esc(msg)}</p></section>`+imported()}
+    $('hero').innerHTML=`<h1>${esc(s.house)}</h1><div class="big">0 €</div><p>${s.cfg.income?'Όλα έτοιμα. Γράψε τον πρώτο μήνα.':'Όρισε εισόδημα, σταθερά έξοδα και στόχους. Μετά, μία γραμμή τον μήνα.'}</p>`+(s.cfg.income?`<button class="go" data-a="new:${now}">Συμπλήρωσε: ${HB.name(now)}</button>`:'<button class="go" data-a="tab:set">Πάμε στις ρυθμίσεις</button>');return guide()}
+  const r=HB.month(s.cfg,s.entries[sel]),six=ks.slice(-6),mx=Math.max(1,...six.map(k=>HB.month(s.cfg,s.entries[k]).saved)),e=s.entries[sel];
+  $('hero').innerHTML=`<h1>${HB.name(sel)}: αποταμίευσες</h1><div class="big">${eur(r.saved)}</div><p>${r.short?'Τα έξοδα ξεπέρασαν το εισόδημα κατά '+eur(r.short)+'.':Math.round(r.pct*100)+'% του εισοδήματος. Ο μέσος ρυθμός σου είναι '+eur(HB.pace(s,sel))+' τον μήνα.'}</p>`+(p?`<button class="go" data-a="new:${p}">Συμπλήρωσε: ${HB.name(p)}</button>`:'');
+  const c=e.cats&&e.cats.some(Boolean)?e.cats:null,cm=c&&Math.max(...c);
+  const stale=!s.demo&&ks.length>1&&Date.now()-(s.backup||0)>90*864e5;
+  return (s.demo?`<div class="box"><h2>Αυτό είναι παράδειγμα</h2><p>Δες πώς δουλεύει και μετά ξεκίνα με τα δικά σου.</p>${starts()}</div>`+imported():guide())+(stale?`<div class="box"><p>${s.backup?'Πέρασαν πάνω από 3 μήνες από το τελευταίο αντίγραφο.':'Δεν έχεις κρατήσει ακόμη αντίγραφο.'} Αν χαθεί η συσκευή, χάνονται και οι μήνες σου.</p><button class="alt" data-a="backup" style="margin-top:10px">Κράτα αντίγραφο</button></div>`:'')+`<section><h2>Αποταμίευση ανά μήνα</h2><div class="chart">${six.map(k=>{const v=HB.month(s.cfg,s.entries[k]).saved;return `<button data-a="sel:${k}" class="${k===sel?'on':''}" aria-pressed="${k===sel}" title="${HB.name(k)}: ${eur(v)}"><span class="num">${Math.round(v)}</span><i style="height:${v/mx*150}px"></i></button>`}).join('')}</div><div class="x">${six.map(k=>`<span>${HB.S[+k.slice(5)-1]}</span>`).join('')}</div><p class="m">Ποσά σε €. Πάτησε έναν μήνα για την ανάλυσή του.</p></section>
+  <section><h2>Πώς βγήκε</h2>${[['Εισόδημα',r.income],['Σταθερά έξοδα',-r.fixed],['Πιστωτική',-e.card],['Ρεύμα',-e.power],['Fun',-r.fun]].map(([l,v])=>`<div class="row"><span>${l}</span><b>${v<0?'−':''}${eur(Math.abs(v))}</b></div>`).join('')}<div class="row t"><span>${r.short?'Έλλειμμα':'Αποταμίευση'}</span><b>${eur(r.short||r.saved)}</b></div>${r.fun<e.fun?`<p class="m">Στενός μήνας: το Fun μειώθηκε από ${eur(e.fun)} σε ${eur(r.fun)}.</p>`:''}<button class="alt" data-a="edit:${sel}">Διόρθωση μήνα</button></section>
+  ${r.saved?`<section><h2>Πού πήγαν</h2>${Object.entries(e.alloc).map(([id,v])=>`<div class="row"><span>${esc(s.goals.find(g=>g.id===id)?.name||'Παλιός στόχος')}</span><b>${eur(v)}</b></div>`).join('')}</section>`:''}
+  ${c?`<section><h2>Τι είχε η πιστωτική</h2>${CATS.map((n,i)=>c[i]?`<div class="goal"><div><span>${n}</span><span class="num">${eur(c[i])}</span></div><div class="bar"><i style="width:${c[i]/cm*100}%"></i></div></div>`:'').join('')}</section>`:''}`;
+},
+goals(){
+  const g=s.goals.map(x=>[x,HB.goal(s,x)]),tot=HB.sum(g.map(x=>x[1].cur)),av=HB.sum(s.assets.map(a=>a.value)),ac=HB.sum(s.assets.map(a=>a.cost));
+  $('hero').innerHTML=`<h1>Καθαρή θέση</h1><div class="big">${eur(tot+av)}</div><p>${eur(tot)} σε αποταμιεύσεις και ${eur(av)} σε επενδύσεις.</p>`;
+  return `<section><h2>Στόχοι</h2>${g.map(([x,r])=>`<div class="goal"><div><span>${esc(x.name)}</span><span class="num">${Math.round(r.progress*100)}%</span></div><div class="bar"><i style="width:${r.progress*100}%"></i></div><small>${eur(r.cur)} από ${eur(x.target)}. ${!x.target?'Όρισε ποσό στόχου στις ρυθμίσεις.':r.months===0?'Ολοκληρώθηκε.':r.months?`Με τον ρυθμό σου: ${HB.short(r.done)}, σε ${r.months} μήνες.`:'Η εκτίμηση βγαίνει μόλις υπάρξει αποταμίευση.'}</small></div>`).join('')||'<p>Δεν υπάρχουν στόχοι ακόμη.</p>'}</section>
+  <section><h2>Επενδύσεις</h2>${s.assets.map(a=>{const p=a.value-a.cost;return `<div class="row"><span>${esc(a.name)}<br><small>Έβαλες ${eur(a.cost)}</small></span><b style="text-align:right">${eur(a.value)}<br><small>${p<0?'−':'+'}${eur(Math.abs(p))}${a.cost?` (${Math.round(p/a.cost*100)}%)`:''}</small></b></div>`}).join('')||'<p>Δεν έχεις καταχωρίσει επενδύσεις.</p>'}${ac?`<div class="row t"><span>Κέρδος / ζημία</span><b>${av<ac?'−':'+'}${eur(Math.abs(av-ac))}</b></div>`:''}<button class="alt" data-a="tab:set">Αλλαγή στόχων και επενδύσεων</button></section>`;
+},
+hist(){
+  const ks=HB.keys(s).reverse(),t=HB.sum(ks.map(k=>HB.month(s.cfg,s.entries[k]).saved));
+  $('hero').innerHTML=`<h1>Σύνολο αποταμίευσης, ${ks.length} ${ks.length===1?'μήνας':'μήνες'}</h1><div class="big">${eur(t)}</div><p>Μία γραμμή για κάθε μήνα.</p>`;
+  return `<section>${ks.map(k=>{const r=HB.month(s.cfg,s.entries[k]);return `<div class="row"><span><b>${HB.name(k)}</b><br><small>Έσοδα ${eur(r.income)}, έξοδα ${eur(r.out)}, Fun ${eur(r.fun)}</small></span><span style="text-align:right"><b>${eur(r.saved)}</b><br><button data-a="edit:${k}" aria-label="Διόρθωση ${HB.name(k)}">Διόρθωση</button></span></div>`}).join('')||'<p>Δεν υπάρχει μήνας ακόμη.</p>'}<p style="margin-top:16px"><button class="alt" data-a="new:${ks.length?HB.add(ks.at(-1),-1):now}">Προσθήκη παλιότερου μήνα</button></p></section>`;
+},
+bell(){
+  const n=s.notify,k=now,done=HB.keys(s).at(-1),e={...s,entries:{}},A=HB.note(e,k),B=HB.note(e,k,1),C=done&&HB.note(s,done),D=n.day,next=upcoming();
+  const P=(x,w)=>`<p>${w}</p><div class="push"><img src="../logo.png" alt=""><span><b>${esc(x.title)}</b>${esc(x.body)}</span></div>`;
+  const denied='Notification' in window&&Notification.permission==='denied';
+  $('hero').innerHTML=`<h1>Ημέρα ενημέρωσης</h1><div class="big">${D} του μήνα</div><p>${n.on?`Επόμενη ειδοποίηση: ${next.toLocaleDateString('el-GR',{day:'numeric',month:'long'})}, ${n.hour}:00.`:'Οι ειδοποιήσεις είναι κλειστές.'}</p>`;
+  return `<section class="f"><div class="two"><label for="n-day">Ημέρα<select id="n-day">${Array.from({length:25},(_,i)=>`<option ${i+1===D?'selected':''}>${i+1}</option>`).join('')}</select></label><label for="n-hour">Ώρα<select id="n-hour">${Array.from({length:15},(_,i)=>i+8).map(h=>`<option value="${h}" ${h===n.hour?'selected':''}>${h}:00</option>`).join('')}</select></label></div><label class="sw"><input type="checkbox" id="n-hide" ${n.hide?'checked':''}> Κρύψε τα ποσά από την οθόνη κλειδώματος</label>
+  ${s.demo?'<p>Βλέπεις το παράδειγμα. Οι ειδοποιήσεις ανοίγουν όταν ξεκινήσεις με τα δικά σου.</p>':n.on?`${n.synced?'':'<p class="err">Οι ειδοποιήσεις δεν συνδέθηκαν ακόμη. Θα ξαναδοκιμάσω όταν ανοίξεις το app με σύνδεση.</p>'}<div><button class="alt" data-a="off" ${busy?'disabled':''}>Κλείσε τις ειδοποιήσεις</button></div>`:canPush()?denied?'<p>Έχεις απορρίψει τις ειδοποιήσεις. Άνοιξέ τες από τις ρυθμίσεις της συσκευής για το Home Balance.</p>':`<div><button class="dark" data-a="on" ${busy?'disabled':''}>${busy?'Συνδέω…':'Άνοιξε τις ειδοποιήσεις'}</button></div>`:HB_PUSH&&ios&&!installed()?'<p>Στο iPhone οι ειδοποιήσεις δουλεύουν αφού βάλεις το app στην οθόνη Αφετηρίας.</p>':HB_PUSH?'<p>Αυτός ο browser δεν υποστηρίζει ειδοποιήσεις. Βάλε την υπενθύμιση στο ημερολόγιό σου.</p>':'<p>Οι ειδοποιήσεις δεν είναι ακόμη διαθέσιμες. Βάλε την υπενθύμιση στο ημερολόγιό σου.</p>'}
+  <div><button class="alt" data-a="ics">Υπενθύμιση στο ημερολόγιο</button></div><p class="err" role="alert">${esc(msg)}</p></section>${n.on?'':guide()}
+  <section><h2>Τι θα λαμβάνεις</h2><div class="lock">${P(A,`${D} του μήνα, υπενθύμιση`)}${P(B,`${D+3} του μήνα, αν δεν έχει συμπληρωθεί`)}${C?P(C,`${D+3} του μήνα, αν έχει συμπληρωθεί`):''}</div></section>`;
+},
+set(){
+  const pct=HB.sum(s.goals.map(g=>g.pct));
+  $('hero').innerHTML=`<h1>Ρυθμίσεις</h1><p style="margin-top:8px">Τις συμπληρώνεις μία φορά. Οι αλλαγές ισχύουν για τους επόμενους μήνες, το ιστορικό δεν πειράζεται.</p>`;
+  return `<section class="f"><label for="c-house">Όνομα νοικοκυριού<input id="c-house" value="${esc(s.house)}"></label><div class="two">${inp('c-income','Εισόδημα τον μήνα',s.cfg.income)}${inp('c-fun','Fun budget',s.cfg.fun)}</div><details ${Object.keys(s.cfg.incomeBy||{}).length?'open':''}><summary>Μήνες με διαφορετικό εισόδημα</summary><p class="m" style="margin-bottom:10px">Για δώρα και επιδόματα. Κενό = ${eur(s.cfg.income)}.</p><div class="two">${HB.M.map((m,i)=>inp('i-m-'+(i+1),m,s.cfg.incomeBy?.[i+1])).join('')}</div></details></section>
+  <section><h2>Σταθερά έξοδα: ${eur(HB.sum(s.cfg.fixed.map(f=>f.amount)))}</h2>${s.cfg.fixed.map((f,i)=>`<div class="item"><input id="f-name-${i}" aria-label="Περιγραφή" value="${esc(f.name)}"><input id="f-amount-${i}" aria-label="Ποσό" inputmode="decimal" value="${show(f.amount)}"><button class="del" data-a="rmf:${i}" aria-label="Διαγραφή ${esc(f.name)}">×</button></div>`).join('')}<button class="alt" data-a="addf">Προσθήκη εξόδου</button></section>
+  <section><h2>Στόχοι</h2><p class="${pct===100?'m':'err'}" style="margin-bottom:10px">Τα ποσοστά αθροίζουν ${show(pct)}%${pct===100?'.':'. Πρέπει να είναι 100% για να κλείσεις μήνα.'}</p>${s.goals.map((g,i)=>`<div class="item g"><input class="n" id="g-name-${i}" aria-label="Στόχος" value="${esc(g.name)}"><button class="del" data-a="rmg:${i}" aria-label="Διαγραφή ${esc(g.name)}">×</button>${inp('g-cur-'+i,'<small>Τρέχον €</small>',HB.current(s,g))}${inp('g-target-'+i,'<small>Στόχος €</small>',g.target)}${inp('g-pct-'+i,'<small>Μερίδιο %</small>',g.pct)}</div>`).join('')}${s.goals.length<8?'<button class="alt" data-a="addg">Προσθήκη στόχου</button>':''}</section>
+  <section><h2>Επενδύσεις</h2>${s.assets.map((a,i)=>`<div class="item g"><input class="n" id="a-name-${i}" aria-label="Επένδυση" value="${esc(a.name)}"><button class="del" data-a="rma:${i}" aria-label="Διαγραφή ${esc(a.name)}">×</button>${inp('a-value-'+i,'<small>Αξία τώρα €</small>',a.value)}${inp('a-cost-'+i,'<small>Έβαλες €</small>',a.cost)}</div>`).join('')}${s.assets.length<10?'<button class="alt" data-a="adda">Προσθήκη επένδυσης</button>':''}</section>
+  <section class="f"><h2>Τα δεδομένα σου</h2><p>Μένουν σε αυτή τη συσκευή. ${s.backup?'Τελευταίο αντίγραφο: '+new Date(s.backup).toLocaleDateString('el-GR')+'.':'Κράτα ένα αντίγραφο στο cloud ή στο email σου.'}</p><div class="acts"><button class="alt" data-a="backup">Κράτα αντίγραφο</button><label class="file alt">Επαναφορά αντιγράφου<input type="file" id="json" accept=".json,application/json"></label><label class="file alt">Εισαγωγή από Excel<input type="file" id="xlsx" accept=".xlsx"></label></div>${imported()}
+  ${ask==='wipe'?`<p class="err">Θα σβηστούν όλοι οι μήνες και οι ρυθμίσεις. Κράτα πρώτα αντίγραφο αν τους χρειάζεσαι.</p><div class="acts"><button class="dark" data-a="wipe:blank">Σβήσε τα</button><button data-a="nowipe">Άκυρο</button></div>`:'<div><button class="alt" data-a="askwipe">Νέα αρχή</button></div>'}<p class="err" role="alert">${esc(msg)}</p></section>`;
+}};
+const imported=()=>found?`<div class="box"><h2>Βρήκα στο αρχείο σου</h2><p>${HB.keys(found.s).length} μήνες, ${found.s.goals.length} στόχους, ${found.s.cfg.fixed.length} σταθερά έξοδα και ${found.s.assets.length} επενδύσεις. Εισόδημα ${eur(found.s.cfg.income)}, Fun ${eur(found.s.cfg.fun)}.</p>${HB.keys(s).length&&!s.demo?'<p class="err">Θα αντικαταστήσουν όσα έχεις τώρα στο app.</p>':''}<div class="acts"><button class="dark" data-a="take">Φέρ' τα</button><button data-a="drop">Άκυρο</button></div></div>`:'';
+function form(){
+  const f=draft,ed=s.entries[f.k];
+  $('hero').innerHTML=`<h1>${ed?'Διόρθωση':'Νέος μήνας'}</h1><div class="big" id="live"></div><p id="liveT"></p>`;
+  return `<section class="f"><label for="e-k">Μήνας<select id="e-k" ${ed?'disabled':''}>${Array.from({length:36},(_,i)=>HB.add(now,-i)).filter(k=>k===f.k||!s.entries[k]).map(k=>`<option value="${k}" ${k===f.k?'selected':''}>${HB.name(k)}</option>`).join('')}</select></label>
+  ${inp('e-card','Πιστωτική',f.card,'το σύνολο του λογαριασμού')}${inp('e-power','Ρεύμα',f.power,'γράψε 0 αν δεν ήρθε λογαριασμός')}${inp('e-income','Εισόδημα',f.income,'κενό = '+eur(ed?ed.income:HB.income(s.cfg,f.k)))}
+  <details ${f.cats.some(Boolean)?'open':''}><summary>Ανάλυση πιστωτικής (προαιρετικό)</summary><div class="two">${CATS.map((n,i)=>inp('e-cat-'+i,n,f.cats[i])).join('')}</div></details>
+  <p class="err" role="alert">${esc(msg)}</p><div><button class="dark" data-a="close">Κλείσε τον μήνα</button> <button data-a="cancel">Άκυρο</button></div></section>`;
+}
+const val=v=>num(v??'');
+function live(){if(!draft)return;const c=val(draft.card),p=val(draft.power),i=val(draft.income),good=c!=null&&!isNaN(c)&&!isNaN(p||0)&&!isNaN(i||0),o=s.entries[draft.k];
+  const r=good&&HB.month(s.cfg,{card:c,power:p||0,income:i??o?.income??HB.income(s.cfg,draft.k),fixed:o?.fixed,fun:o?.fun});
+  $('live').textContent=good?eur(r.saved):'… €';$('liveT').textContent=!good?'Γράψε πιστωτική και ρεύμα. Τα υπόλοιπα υπολογίζονται μόνα τους.':r.short?'Έλλειμμα '+eur(r.short)+'. Τα έξοδα ξεπερνούν το εισόδημα.':'Αυτή είναι η αποταμίευση του μήνα, μετά τα έξοδα και '+eur(r.fun)+' Fun.'}
+function draw(keep){
+  $('house').textContent=s.house;$('app').innerHTML=V[tab]()+'<p class="demo">Δεν αποτελεί εξατομικευμένη οικονομική συμβουλή. <a href="../privacy.html" target="_blank" rel="noopener" style="color:inherit">Πολιτική Απορρήτου</a></p>';
+  $('tabs').innerHTML=[['month','Μήνας'],['goals','Στόχοι'],['hist','Ιστορικό'],['bell','Υπενθύμιση'],['set','Ρυθμίσεις']].map(([k,l])=>`<button data-a="tab:${k}" ${k===tab?'aria-current="page"':''}>${l}</button>`).join('');
+  live();if(!keep)scrollTo(0,0);
+}
+let tm;function push(x){$('toast').innerHTML=`<div class="push"><img src="../logo.png" alt=""><span><small>Home Balance, τώρα</small><b>${esc(x.title)}</b>${esc(x.body)}</span></div>`;$('toast').classList.add('in');clearTimeout(tm);tm=setTimeout(()=>$('toast').classList.remove('in'),4500)}
+const open=(k)=>{const e=s.entries[k];draft={k,card:e?show(e.card):'',power:e?show(e.power):'',income:e&&e.income!==HB.income(s.cfg,k)?show(e.income):'',cats:CATS.map((_,i)=>e?.cats?.[i]?show(e.cats[i]):'')};tab='month'};
+const A={
+tab(k){tab=k;draft=null;ask=''},sel(k){sel=k;return 1},new(k){while(s.entries[k])k=HB.add(k,-1);open(k)},edit(k){open(k)},cancel(){draft=null},
+close(){
+  const f=draft,c=val(f.card),p=val(f.power),i=val(f.income),cats=f.cats.map(val);
+  if(c==null||p==null||[c,p,i,...cats].some(Number.isNaN)){msg='Γράψε πιστωτική και ρεύμα ως ποσά, π.χ. 352 ή 352,40.';return 1}
+  const ct=HB.sum(cats.map(x=>x||0));if(ct>c+.01){msg='Οι κατηγορίες ('+eur(ct)+') ξεπερνούν την πιστωτική ('+eur(c)+').';return 1}
+  if(!s.entries[f.k]&&HB.cents(HB.sum(s.goals.map(g=>g.pct)))!==100){msg='Τα ποσοστά των στόχων πρέπει να αθροίζουν 100%. Διόρθωσέ τα στις Ρυθμίσεις.';return 1}
+  HB.close(s,f.k,{card:c,power:p,income:i??s.entries[f.k]?.income??null,cats:ct?cats.map(x=>x||0):null});sel=f.k;draft=null;push(HB.note({...s,notify:{}},f.k));if(f.k===now)sync();navigator.storage?.persist?.();
+},
+addf(){s.cfg.fixed.push({name:'',amount:0});return 1},rmf(i){s.cfg.fixed.splice(i,1);return 1},
+addg(){s.goals.push({id:uid(),name:'Νέος στόχος',target:0,pct:0,base:0});return 1},rmg(i){s.goals.splice(i,1);return 1},
+adda(){s.assets.push({name:'',value:0,cost:0});return 1},rma(i){s.assets.splice(i,1);return 1},
+take(){s=found.s;found=null;fresh=false;tab='month';sel=null;msg='';navigator.storage?.persist?.()},drop(){found=null;return 1},
+backup(){const x={...s};delete x.backup;share('home-balance-'+new Date().toLocaleDateString('sv')+'.json','application/json',JSON.stringify(x)).then(y=>{if(y){s.backup=Date.now();save();draw(1)}});return 1},
+ics(){share('home-balance.ics','text/calendar',calendar());return 1},
+install(){const p=prompt;prompt=null;p?.prompt();return 1},
+on(){busy=true;Notification.requestPermission().then(async p=>{if(p!=='granted')throw 0;s.notify.on=true;await subscribe()}).catch(e=>{s.notify.on=false;msg=e?'Δεν μπόρεσα να συνδέσω τις ειδοποιήσεις. Δοκίμασε ξανά σε λίγο.':'Δεν δόθηκε άδεια για ειδοποιήσεις.'}).finally(()=>{busy=false;save();draw(1)});return 1},
+off(){busy=true;unsubscribe().then(()=>{s.notify.on=false;s.notify.synced=0},()=>{msg='Δεν μπόρεσα να τις κλείσω χωρίς σύνδεση. Δοκίμασε ξανά.'}).finally(()=>{busy=false;save();draw(1)});return 1},
+askwipe(){ask='wipe';return 1},nowipe(){ask='';return 1},wipe(k){const n=s.notify;s=k==='blank'?blank():sample();if(k==='blank')s.notify=n;ask='';fresh=false;found=null;sel=null;tab=k==='blank'?'set':'month'}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;msg='';const [a,x]=b.dataset.a.split(':'),keep=A[a](x);save();draw(keep)});
+document.addEventListener('input',e=>{if(!draft)return;const m=e.target.id.match(/^e-(cat-)?(\w+)$/);if(!m)return;if(m[1])draft.cats[m[2]]=e.target.value;else draft[m[2]]=e.target.value;live()});
+document.addEventListener('change',e=>{
+  const t=e.target,[a,b,i]=t.id.split('-');if(a==='e'||!a)return;
+  if(t.type==='file'){const f=t.files[0],xl=t.id==='xlsx';if(!f)return;msg='';found=null;(xl?f.arrayBuffer().then(HBExcel.read):f.text().then(x=>{x=JSON.parse(x);if(!ok(x))throw 0;return x})).then(x=>{x.notify={...x.notify,on:s.notify.on,synced:s.notify.synced};delete x.demo;found={s:x}},()=>{msg=xl?'Δεν αναγνώρισα το αρχείο. Χρειάζομαι το Home Balance σε μορφή .xlsx. Από Google Sheets: Αρχείο, Λήψη, Microsoft Excel.':'Αυτό δεν είναι αντίγραφο του Home Balance.'}).then(()=>draw(1));return}
+  if(a==='n')s.notify[b]=t.type==='checkbox'?t.checked:+t.value;
+  else{
+    const text=b==='name'||b==='house',v=text?t.value.trim():num(t.value);
+    if(!text&&Number.isNaN(v)){msg='Το «'+t.value+'» δεν είναι ποσό. Κράτησα την προηγούμενη τιμή.';push({title:'Δεν άλλαξε',body:msg});msg='';draw(1);return}
+    if(b==='house')s.house=v||'Το σπίτι μου';else if(a==='i'){s.cfg.incomeBy||={};v==null?delete s.cfg.incomeBy[i]:s.cfg.incomeBy[i]=v}else if(a==='c')s.cfg[b]=v||0;else if(a==='f')s.cfg.fixed[i][b]=text?v:v||0;
+    else if(a==='g'){const g=s.goals[i];if(b==='cur')g.base=HB.cents((v||0)-HB.got(s,g.id));else g[b]=text?v:v||0}
+    else if(a==='a')s.assets[i][b]=text?v:v||0;
+  }
+  save();if(a==='n'&&b!=='hide')sync();const y=scrollY;setTimeout(()=>{const f=document.activeElement?.id;draw(1);if(f&&$(f))$(f).focus();scrollTo(0,y)});
+});
+const go=h=>{if(h==='new'){const p=pend();if(p&&s.cfg.income&&!s.demo){open(p)}else{tab='month';draft=null}}else if(V[h]){tab=h;draft=null}draw()};
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.go&&!draft)go(e.data.go)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;const k=HB.key(new Date());if(k!==now){now=k;if(!draft)draw(1)}});
+HBStore.load().catch(()=>null).then(x=>{
+  if(ok(x))s=x;else{s=blank();fresh=true}
+  go(location.hash.slice(1)||'month');history.replaceState(null,'',location.pathname);
+  // ανανέωση της σύνδεσης μία φορά την εβδομάδα, γιατί οι browsers αλλάζουν τη διεύθυνση συσκευής
+  if(s.notify.on&&Date.now()-(s.notify.synced||0)>7*864e5)sync();
+});
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+}

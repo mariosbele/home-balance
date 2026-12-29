@@ -1,0 +1,16 @@
+// node app/core.test.js : συγκρίνει με το παράδειγμα του HomeBalance.xlsx (Απρ/Μάι 2026)
+require('./core.js'); const a = require('assert'), H = globalThis.HB;
+const s = { cfg: { income: 2500, fun: 600, fixed: [550,30,100,18].map(amount => ({ amount })) }, notify: {}, entries: {},
+  goals: [['Σπίτι',40000,50,17500],['Ασφαλείας',9000,20,1500],['Ταξίδια',5000,20,500],['Παιδικά',3000,10,200]].map(([name,target,pct,cur],i) => ({ id:'g'+i, name, target, pct, base:cur })) };
+const ap = H.close(s,'2026-04',{card:352,power:55}), my = H.close(s,'2026-05',{card:604,power:71});
+a.equal(ap.out,1105); a.equal(ap.saved,795); a.equal(my.out,1373); a.equal(my.saved,527); a.equal(my.pct.toFixed(4),'0.2108');
+a.equal(H.pace(s),661); a.deepEqual(s.entries['2026-05'].alloc,{g0:263.5,g1:105.4,g2:105.4,g3:52.7});
+s.goals.forEach(g => g.base -= H.got(s,g.id)); // «τρέχον» όπως στο Excel
+a.deepEqual(s.goals.map(g => { const r=H.goal(s,g,'2026-05'); return [r.months,H.short(r.done)]; }), [[69,'Φεβ 2032'],[57,'Φεβ 2031'],[35,'Απρ 2029'],[43,'Δεκ 2029']]);
+// στενός μήνας: το Fun μειώνεται, η αποταμίευση μένει 0
+a.deepEqual((({fun,saved,short})=>({fun,saved,short}))(H.month(s.cfg,{card:1500,power:100})),{fun:202,saved:0,short:0});
+a.equal(H.month(s.cfg,{card:2000,power:100}).short,298);
+// αλλαγή ρυθμίσεων και διόρθωση παλιού μήνα δεν ξαναγράφουν το ιστορικό
+s.cfg.fun=300; s.goals[0].pct=10; a.equal(H.month(s.cfg,s.entries['2026-05']).saved,527);
+H.close(s,'2026-05',{card:504,power:71}); a.equal(s.entries['2026-05'].alloc.g0,313.5);
+console.log('OK');

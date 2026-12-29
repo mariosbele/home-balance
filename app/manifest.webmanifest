@@ -1,0 +1,11 @@
+{
+  "id": "/app/", "name": "Home Balance", "short_name": "Home Balance", "lang": "el",
+  "description": "Η μέθοδος Home Balance: μία γραμμή τον μήνα, 2 λεπτά.",
+  "start_url": "/app/", "scope": "/app/", "display": "standalone",
+  "background_color": "#F4F1E9", "theme_color": "#2F4A3C",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

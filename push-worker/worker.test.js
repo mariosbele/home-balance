@@ -1,0 +1,42 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { DatabaseSync } from 'node:sqlite';
+import worker, { next, send } from './worker.js';
+// μικρό D1 πάνω από το SQLite του Node
+const sql = new DatabaseSync(':memory:');
+const prepare = q => { let a = []; const run = () => { const st = sql.prepare(q); return { results: /^SELECT/.test(q) ? st.all(...a) : (st.run(...a), []) }; };
+  return { bind(...x) { a = x; return this; }, all: async () => run(), run: async () => run(), first: async () => run().results[0] ?? null, run_: run }; };
+const env = { DB: { prepare, batch: async l => l.map(s => s.run_()) } }, O = 'https://homebalance.gr';
+const call = (method, path, body, origin = O) => worker.fetch(new Request('https://w.dev' + path, { method, headers: { Origin: origin }, body: body && JSON.stringify(body) }), env);
+const iso = t => new Date(t).toISOString(), rows = () => sql.prepare('SELECT * FROM subs').all();
+const E1 = 'https://fcm.googleapis.com/fcm/send/abc', sub = { endpoint: E1, day: 5, hour: 20, tz: 'Europe/Athens' };
+
+test('ημερομηνίες', () => {
+  const A = 'Europe/Athens', at = s => Date.parse(s);
+  assert.equal(iso(next(at('2026-12-29T20:00Z'), 5, 20, A)), '2027-01-05T18:00:00.000Z');
+  assert.equal(iso(next(at('2027-01-05T18:00Z'), 5, 20, A)), '2027-01-08T18:00:00.000Z');
+  assert.equal(iso(next(at('2027-01-08T18:00Z'), 5, 20, A)), '2027-02-05T18:00:00.000Z');
+  assert.equal(iso(next(at('2027-03-28T10:00Z'), 5, 20, A)), '2027-04-05T17:00:00.000Z', 'θερινή ώρα');
+  assert.equal(iso(next(at('2027-02-20T10:00Z'), 25, 9, 'Australia/Sydney')), '2027-02-24T22:00:00.000Z');
+  assert.equal(iso(next(at('2027-01-02T10:00Z'), 5, 20, A, true)), '2027-01-08T18:00:00.000Z', 'ο μήνας έκλεισε νωρίς');
+});
+test('εγγραφή, έλεγχοι, διαγραφή', async () => {
+  const { key } = await (await call('GET', '/key')).json();
+  assert.equal(Buffer.from(key, 'base64url').length, 65);
+  assert.equal((await call('POST', '/sub', sub, 'https://evil.example')).status, 403);
+  for (const bad of [{ endpoint: 'https://evil.example/x' }, { endpoint: 'https://fcm.googleapis.com.evil.example/x' }, { endpoint: 'http://fcm.googleapis.com/x' }, { day: 31 }, { hour: '20' }, { tz: 'Mars/X' }]) assert.equal((await call('POST', '/sub', { ...sub, ...bad })).status, 400);
+  assert.equal((await call('POST', '/sub', { ...sub, income: 2500 })).status, 204);
+  assert.deepEqual(Object.keys(rows()[0]), ['endpoint', 'day', 'hour', 'tz', 'next_at']);
+  await call('POST', '/sub', { ...sub, day: 7 }); assert.equal(rows().length, 1); assert.equal(rows()[0].day, 7);
+  assert.equal((await call('DELETE', '/sub', { endpoint: E1 })).status, 204); assert.equal(rows().length, 0);
+});
+test('αποστολή: υπογραφή VAPID, κενό σώμα, επανάληψη, καθάρισμα', async t => {
+  await call('POST', '/sub', sub); const due = rows()[0].next_at; let status = 500, seen = [];
+  t.mock.method(globalThis, 'fetch', async (u, o) => { seen.push(o); return new Response(null, { status }); });
+  assert.equal(await send(env, due - 1), 0); assert.equal(seen.length, 0);
+  await send(env, due); assert.equal(rows()[0].next_at, due, 'μένει για επανάληψη');
+  status = 201; await send(env, due); assert.ok(rows()[0].next_at > due); assert.equal(seen[1].body, undefined);
+  const [, jwt, k] = seen[1].headers.Authorization.match(/^vapid t=(.+), k=(.+)$/), [h, p, s] = jwt.split('.');
+  const pub = await crypto.subtle.importKey('raw', Buffer.from(k, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(s, 'base64url'), Buffer.from(h + '.' + p)));
+  assert.equal(JSON.parse(Buffer.from(p, 'base64url')).aud, 'https://fcm.googleapis.com');
+  status = 410; await send(env, rows()[0].next_at); assert.equal(rows().length, 0);
+});
