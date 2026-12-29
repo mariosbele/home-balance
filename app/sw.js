@@ -1,5 +1,5 @@
 // Άλλαζε το VERSION σε κάθε αλλαγή αρχείου του app, αλλιώς οι χρήστες μένουν στην παλιά έκδοση.
-const VERSION = '1';
+const VERSION = '2';
 importScripts('config.js', 'core.js', 'store.js');
 const CACHE = 'hb-app-' + VERSION;
 const FILES = ['./', 'app.css', 'app.js', 'config.js', 'core.js', 'store.js', 'xlsx.js', 'manifest.webmanifest', 'icon-192.png', '../logo.png',

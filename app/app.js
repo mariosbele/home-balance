@@ -9,7 +9,7 @@ function sample(){
     goals:[['Σπίτι',40000,50,17500],['Ασφαλείας',9000,20,1500],['Ταξίδια',5000,20,500],['Παιδικά',3000,10,200]].map(([name,target,pct,base],i)=>({id:'g'+i,name,target,pct,base})),
     assets:[{name:'ETF',value:1180,cost:1000},{name:'Αμοιβαίο κεφάλαιο',value:2150,cost:1900}],
     entries:{},demo:true,notify:{on:false,day:5,hour:20,hide:false}};
-  [[352,55],[604,71],[480,96],[415,62],[530,58]].forEach(([card,power],i)=>HB.close(s,HB.add(now,i-5),{card,power}));
+  [[352,55,[170,95,40,15,32]],[604,71,[226,220,60,18,80]],[480,96,[215,120,95,0,50]],[415,62,[205,110,45,25,30]],[530,58,[240,165,50,20,55]]].forEach(([card,power,cats],i)=>HB.close(s,HB.add(now,i-5),{card,power,cats}));
   return s;
 }
 const blank=HB.blank;
@@ -53,6 +53,18 @@ const show=n=>n==null?'':String(n).replace('.',',');
 const pend=()=>{const k=HB.keys(s).pop();if(!k)return now;const n=HB.add(k,1);return n<=now?n:null};
 const inp=(id,l,v,h='')=>`<label for="${id}">${l} ${h?`<small>${h}</small>`:''}<input id="${id}" inputmode="decimal" autocomplete="off" value="${esc(show(v))}"></label>`;
 
+// έξι ημερολογιακοί μήνες έως τον τελευταίο: ό,τι λείπει μένει κενό, δεν γίνεται μηδέν
+const last6=()=>{const k=HB.keys(s).at(-1);return Array.from({length:6},(_,i)=>HB.add(k,i-5)).filter(x=>x>=HB.keys(s)[0]).map(k=>({k,e:s.entries[k],r:s.entries[k]&&HB.month(s.cfg,s.entries[k])}))};
+const cols=(list,val,what)=>{const mx=Math.max(1,...list.map(x=>x.e?val(x):0));return `<div class="chart">${list.map(x=>x.e?`<button data-a="sel:${x.k}" class="${x.k===sel?'on':''}" aria-pressed="${x.k===sel}" aria-label="${HB.name(x.k)}, ${what} ${eur(val(x))}"><span class="num">${Math.round(val(x))}</span><i style="height:${val(x)/mx*150}px"></i></button>`:'<span class="gap" title="Δεν έχει συμπληρωθεί">–</span>').join('')}</div><div class="x">${list.map(x=>`<span>${HB.S[+x.k.slice(5)-1]}</span>`).join('')}</div>`};
+const SER=[['Εισόδημα','income','--c1'],['Έξοδα','out','--c2'],['Αποταμίευση','saved','--c3']];
+function flow(list){
+  const W=350,H=200,L=44,B=24,T=8,mx=Math.max(1,...list.flatMap(x=>x.r?[x.r.income,x.r.out]:[])),raw=mx/4,p=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].find(m=>m*p>=raw)*p,top=Math.ceil(mx/st)*st;
+  const y=v=>T+(H-B-T)*(1-v/top),bw=(W-L)/list.length,b=Math.min(17,bw/2-5),cx=i=>L+bw*(i+.5);
+  const bar=(x,v,c)=>{const h=y(0)-y(v),q=Math.min(4,h);return v>0?`<path d="M${x} ${y(0)}V${y(v)+q}q0 ${-q} ${q} ${-q}h${b-2*q}q${q} 0 ${q} ${q}V${y(0)}z" fill="var(${c})"/>`:''};
+  let g='';for(let v=0;v<=top+1e-6;v+=st)g+=`<path d="M${L} ${y(v)}H${W}" stroke="var(--line)"/><text x="${L-7}" y="${y(v)+4}" text-anchor="end">${Math.round(v).toLocaleString('el-GR')}</text>`;
+  let path='',on=false;list.forEach((x,i)=>{if(!x.r){on=false;return}path+=(on?'L':'M')+cx(i)+' '+y(x.r.saved);on=true});
+  return `<div class="leg">${SER.map(([l,,c],i)=>`<span><i class="${i===2?'ln':''}" style="background:var(${c})"></i>${l}</span>`).join('')}</div><svg class="flow" viewBox="0 0 ${W} ${H}" role="group" aria-label="Εισόδημα, έξοδα και αποταμίευση ανά μήνα">${list.map((x,i)=>x.k===sel?`<rect x="${L+bw*i}" y="0" width="${bw}" height="${H}" rx="6" fill="var(--warm)"/>`:'').join('')}${g}${list.map((x,i)=>x.r?bar(cx(i)-b-1,x.r.income,'--c1')+bar(cx(i)+1,x.r.out,'--c2'):`<text x="${cx(i)}" y="${y(0)-8}" text-anchor="middle">–</text>`).join('')}<path d="${path}" fill="none" stroke="var(--cream)" stroke-width="5"/><path d="${path}" fill="none" stroke="var(--c3)" stroke-width="2" stroke-linejoin="round"/>${list.map((x,i)=>x.r?`<circle cx="${cx(i)}" cy="${y(x.r.saved)}" r="4.5" fill="var(--c3)" stroke="var(--cream)" stroke-width="2"/>`:'').join('')}${list.map((x,i)=>`<text x="${cx(i)}" y="${H-6}" text-anchor="middle">${HB.S[+x.k.slice(5)-1]}</text>${x.r?`<rect class="hit" x="${L+bw*i}" y="0" width="${bw}" height="${H}" data-a="sel:${x.k}" tabindex="0" role="button" aria-label="${HB.name(x.k)}: ${SER.map(([l,f])=>l+' '+eur(x.r[f])).join(', ')}"/>`:''}`).join('')}</svg>`;
+}
 const V={
 month(){
   if(draft)return form();
@@ -62,14 +74,13 @@ month(){
     if(fresh){$('hero').innerHTML='<h1>Καλώς ήρθες</h1><div class="big">2 λεπτά</div><p>Τόσο θέλει κάθε μήνας. Γράφεις πιστωτική και ρεύμα, βλέπεις πόσα αποταμίευσες.</p>';
       return guide()+`<section><h2>Πώς θέλεις να ξεκινήσεις;</h2><p>Τα ποσά σου μένουν σε αυτή τη συσκευή. Δεν στέλνονται πουθενά.</p>${starts()}<div class="acts"><button class="alt" data-a="wipe:sample">Δείξε μου ένα παράδειγμα</button></div><p class="err" role="alert">${esc(msg)}</p></section>`+imported()}
     $('hero').innerHTML=`<h1>${esc(s.house)}</h1><div class="big">0 €</div><p>${s.cfg.income?'Όλα έτοιμα. Γράψε τον πρώτο μήνα.':'Όρισε εισόδημα, σταθερά έξοδα και στόχους. Μετά, μία γραμμή τον μήνα.'}</p>`+(s.cfg.income?`<button class="go" data-a="new:${now}">Συμπλήρωσε: ${HB.name(now)}</button>`:'<button class="go" data-a="tab:set">Πάμε στις ρυθμίσεις</button>');return guide()}
-  const r=HB.month(s.cfg,s.entries[sel]),six=ks.slice(-6),mx=Math.max(1,...six.map(k=>HB.month(s.cfg,s.entries[k]).saved)),e=s.entries[sel];
+  const r=HB.month(s.cfg,s.entries[sel]),e=s.entries[sel];
   $('hero').innerHTML=`<h1>${HB.name(sel)}: αποταμίευσες</h1><div class="big">${eur(r.saved)}</div><p>${r.short?'Τα έξοδα ξεπέρασαν το εισόδημα κατά '+eur(r.short)+'.':Math.round(r.pct*100)+'% του εισοδήματος. Ο μέσος ρυθμός σου είναι '+eur(HB.pace(s,sel))+' τον μήνα.'}</p>`+(p?`<button class="go" data-a="new:${p}">Συμπλήρωσε: ${HB.name(p)}</button>`:'');
-  const c=e.cats&&e.cats.some(Boolean)?e.cats:null,cm=c&&Math.max(...c);
   const stale=!s.demo&&ks.length>1&&Date.now()-(s.backup||0)>90*864e5;
-  return (s.demo?`<div class="box"><h2>Αυτό είναι παράδειγμα</h2><p>Δες πώς δουλεύει και μετά ξεκίνα με τα δικά σου.</p>${starts()}</div>`+imported():guide())+(stale?`<div class="box"><p>${s.backup?'Πέρασαν πάνω από 3 μήνες από το τελευταίο αντίγραφο.':'Δεν έχεις κρατήσει ακόμη αντίγραφο.'} Αν χαθεί η συσκευή, χάνονται και οι μήνες σου.</p><button class="alt" data-a="backup" style="margin-top:10px">Κράτα αντίγραφο</button></div>`:'')+`<section><h2>Αποταμίευση ανά μήνα</h2><div class="chart">${six.map(k=>{const v=HB.month(s.cfg,s.entries[k]).saved;return `<button data-a="sel:${k}" class="${k===sel?'on':''}" aria-pressed="${k===sel}" title="${HB.name(k)}: ${eur(v)}"><span class="num">${Math.round(v)}</span><i style="height:${v/mx*150}px"></i></button>`}).join('')}</div><div class="x">${six.map(k=>`<span>${HB.S[+k.slice(5)-1]}</span>`).join('')}</div><p class="m">Ποσά σε €. Πάτησε έναν μήνα για την ανάλυσή του.</p></section>
+  return (s.demo?`<div class="box"><h2>Αυτό είναι παράδειγμα</h2><p>Δες πώς δουλεύει και μετά ξεκίνα με τα δικά σου.</p>${starts()}</div>`+imported():guide())+(stale?`<div class="box"><p>${s.backup?'Πέρασαν πάνω από 3 μήνες από το τελευταίο αντίγραφο.':'Δεν έχεις κρατήσει ακόμη αντίγραφο.'} Αν χαθεί η συσκευή, χάνονται και οι μήνες σου.</p><button class="alt" data-a="backup" style="margin-top:10px">Κράτα αντίγραφο</button></div>`:'')+`<section><h2>Αποταμίευση ανά μήνα</h2>${cols(last6(),x=>x.r.saved,'αποταμίευση')}<p class="m">Ποσά σε €. Πάτησε έναν μήνα για την ανάλυσή του.</p></section>
   <section><h2>Πώς βγήκε</h2>${[['Εισόδημα',r.income],['Σταθερά έξοδα',-r.fixed],['Πιστωτική',-e.card],['Ρεύμα',-e.power],['Fun',-r.fun]].map(([l,v])=>`<div class="row"><span>${l}</span><b>${v<0?'−':''}${eur(Math.abs(v))}</b></div>`).join('')}<div class="row t"><span>${r.short?'Έλλειμμα':'Αποταμίευση'}</span><b>${eur(r.short||r.saved)}</b></div>${r.fun<e.fun?`<p class="m">Στενός μήνας: το Fun μειώθηκε από ${eur(e.fun)} σε ${eur(r.fun)}.</p>`:''}<button class="alt" data-a="edit:${sel}">Διόρθωση μήνα</button></section>
   ${r.saved?`<section><h2>Πού πήγαν</h2>${Object.entries(e.alloc).map(([id,v])=>`<div class="row"><span>${esc(s.goals.find(g=>g.id===id)?.name||'Παλιός στόχος')}</span><b>${eur(v)}</b></div>`).join('')}</section>`:''}
-  ${c?`<section><h2>Τι είχε η πιστωτική</h2>${CATS.map((n,i)=>c[i]?`<div class="goal"><div><span>${n}</span><span class="num">${eur(c[i])}</span></div><div class="bar"><i style="width:${c[i]/cm*100}%"></i></div></div>`:'').join('')}</section>`:''}`;
+  ${s.demo||ks.length>1?'<section><button class="alt" data-a="tab:hist">Δες όλα τα διαγράμματα</button></section>':''}`;
 },
 goals(){
   const g=s.goals.map(x=>[x,HB.goal(s,x)]),tot=HB.sum(g.map(x=>x[1].cur)),av=HB.sum(s.assets.map(a=>a.value)),ac=HB.sum(s.assets.map(a=>a.cost));
@@ -80,7 +91,14 @@ goals(){
 hist(){
   const ks=HB.keys(s).reverse(),t=HB.sum(ks.map(k=>HB.month(s.cfg,s.entries[k]).saved));
   $('hero').innerHTML=`<h1>Σύνολο αποταμίευσης, ${ks.length} ${ks.length===1?'μήνας':'μήνες'}</h1><div class="big">${eur(t)}</div><p>Μία γραμμή για κάθε μήνα.</p>`;
-  return `<section>${ks.map(k=>{const r=HB.month(s.cfg,s.entries[k]);return `<div class="row"><span><b>${HB.name(k)}</b><br><small>Έσοδα ${eur(r.income)}, έξοδα ${eur(r.out)}, Fun ${eur(r.fun)}</small></span><span style="text-align:right"><b>${eur(r.saved)}</b><br><button data-a="edit:${k}" aria-label="Διόρθωση ${HB.name(k)}">Διόρθωση</button></span></div>`}).join('')||'<p>Δεν υπάρχει μήνας ακόμη.</p>'}<p style="margin-top:16px"><button class="alt" data-a="new:${ks.length?HB.add(ks.at(-1),-1):now}">Προσθήκη παλιότερου μήνα</button></p></section>`;
+  if(!ks.length)return `<section><h2>Διαγράμματα</h2><p>Εμφανίζονται μόλις κλείσεις τον πρώτο μήνα.</p><p style="margin-top:16px"><button class="dark" data-a="${s.cfg.income?'new:'+now:'tab:set'}">${s.cfg.income?'Συμπλήρωσε τον μήνα':'Πάμε στις ρυθμίσεις'}</button></p></section>`;
+  if(!s.entries[sel])sel=ks[0];
+  const list=last6(),r0=HB.month(s.cfg,s.entries[sel]),c=s.entries[sel].cats,ct=c?HB.sum(c):0,withC=list.filter(x=>x.e?.cats),cm=Math.max(1,...withC.flatMap(x=>x.e.cats));
+  return `<section><h2>Εισόδημα, έξοδα, αποταμίευση</h2>${flow(list)}<p class="m" aria-live="polite"><b>${HB.name(sel)}:</b> εισόδημα ${eur(r0.income)}, έξοδα ${eur(r0.out)}, αποταμίευση ${eur(r0.saved)}. Τα έξοδα δεν περιλαμβάνουν το Fun.</p></section>
+  <section><h2>Πιστωτική ανά μήνα</h2>${cols(list,x=>x.e.card,'πιστωτική')}<p class="m">Ποσά σε €. Πάτησε έναν μήνα για να αλλάξει όλη η αναφορά.</p></section>
+  <section><h2>Πού πήγαν, ${HB.name(sel)}</h2>${ct?CATS.map((n,i)=>[n,c[i]]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div class="goal"><div><span>${n}</span><span class="num">${eur(v)}</span></div><div class="bar"><i style="width:${v/ct*100}%"></i></div><small>${Math.round(v/ct*100)}% του συνόλου</small></div>`).join(''):`<p>Δεν έχεις γράψει κατηγορίες για αυτόν τον μήνα.</p><button class="alt" data-a="edit:${sel}" style="margin-top:12px">Πρόσθεσε κατηγορίες</button>`}</section>
+  ${withC.length>1?`<section><h2>Εξέλιξη κατηγοριών</h2><p class="m">Ίδια κλίμακα παντού. Δίπλα στο όνομα, το ποσό του μήνα: ${HB.name(sel)}.</p>${CATS.map((n,i)=>`<div class="mini"><span>${n}<br><b>${c?eur(c[i]):'–'}</b></span><div role="img" aria-label="${n}: ${list.map(x=>HB.S[+x.k.slice(5)-1]+' '+(x.e?.cats?eur(x.e.cats[i]):'χωρίς στοιχεία')).join(', ')}">${list.map(x=>`<i class="${x.k===sel?'on':''}" style="height:${x.e?.cats?x.e.cats[i]/cm*56:0}px"></i>`).join('')}</div></div>`).join('')}<div class="mini ax"><span></span><div>${list.map(x=>`<span>${HB.S[+x.k.slice(5)-1]}</span>`).join('')}</div></div></section>`:''}
+  <section><h2>Όλοι οι μήνες</h2>${ks.map(k=>{const r=HB.month(s.cfg,s.entries[k]);return `<div class="row"><span><b>${HB.name(k)}</b><br><small>Έσοδα ${eur(r.income)}, έξοδα ${eur(r.out)}, Fun ${eur(r.fun)}</small></span><span style="text-align:right"><b>${eur(r.saved)}</b><br><button data-a="edit:${k}" aria-label="Διόρθωση ${HB.name(k)}">Διόρθωση</button></span></div>`}).join('')||'<p>Δεν υπάρχει μήνας ακόμη.</p>'}<p style="margin-top:16px"><button class="alt" data-a="new:${ks.length?HB.add(ks.at(-1),-1):now}">Προσθήκη παλιότερου μήνα</button></p></section>`;
 },
 bell(){
   const n=s.notify,k=now,done=HB.keys(s).at(-1),e={...s,entries:{}},A=HB.note(e,k),B=HB.note(e,k,1),C=done&&HB.note(s,done),D=n.day,next=upcoming();
@@ -117,7 +135,7 @@ function live(){if(!draft)return;const c=val(draft.card),p=val(draft.power),i=va
   $('live').textContent=good?eur(r.saved):'… €';$('liveT').textContent=!good?'Γράψε πιστωτική και ρεύμα. Τα υπόλοιπα υπολογίζονται μόνα τους.':r.short?'Έλλειμμα '+eur(r.short)+'. Τα έξοδα ξεπερνούν το εισόδημα.':'Αυτή είναι η αποταμίευση του μήνα, μετά τα έξοδα και '+eur(r.fun)+' Fun.'}
 function draw(keep){
   $('house').textContent=s.house;$('app').innerHTML=V[tab]()+'<p class="demo">Δεν αποτελεί εξατομικευμένη οικονομική συμβουλή. <a href="../privacy.html" target="_blank" rel="noopener" style="color:inherit">Πολιτική Απορρήτου</a></p>';
-  $('tabs').innerHTML=[['month','Μήνας'],['goals','Στόχοι'],['hist','Ιστορικό'],['bell','Υπενθύμιση'],['set','Ρυθμίσεις']].map(([k,l])=>`<button data-a="tab:${k}" ${k===tab?'aria-current="page"':''}>${l}</button>`).join('');
+  $('tabs').innerHTML=[['month','Μήνας'],['goals','Στόχοι'],['hist','Αναφορά'],['bell','Υπενθύμιση'],['set','Ρυθμίσεις']].map(([k,l])=>`<button data-a="tab:${k}" ${k===tab?'aria-current="page"':''}>${l}</button>`).join('');
   live();if(!keep)scrollTo(0,0);
 }
 let tm;function push(x){$('toast').innerHTML=`<div class="push"><img src="../logo.png" alt=""><span><small>Home Balance, τώρα</small><b>${esc(x.title)}</b>${esc(x.body)}</span></div>`;$('toast').classList.add('in');clearTimeout(tm);tm=setTimeout(()=>$('toast').classList.remove('in'),4500)}
@@ -142,6 +160,7 @@ on(){busy=true;Notification.requestPermission().then(async p=>{if(p!=='granted')
 off(){busy=true;unsubscribe().then(()=>{s.notify.on=false;s.notify.synced=0},()=>{msg='Δεν μπόρεσα να τις κλείσω χωρίς σύνδεση. Δοκίμασε ξανά.'}).finally(()=>{busy=false;save();draw(1)});return 1},
 askwipe(){ask='wipe';return 1},nowipe(){ask='';return 1},wipe(k){const n=s.notify;s=k==='blank'?blank():sample();if(k==='blank')s.notify=n;ask='';fresh=false;found=null;sel=null;tab=k==='blank'?'set':'month'}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;msg='';const [a,x]=b.dataset.a.split(':'),keep=A[a](x);save();draw(keep)});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.hit')){e.preventDefault();const k=e.target.dataset.a;e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));document.querySelector(`.hit[data-a="${k}"]`)?.focus()}});
 document.addEventListener('input',e=>{if(!draft)return;const m=e.target.id.match(/^e-(cat-)?(\w+)$/);if(!m)return;if(m[1])draft.cats[m[2]]=e.target.value;else draft[m[2]]=e.target.value;live()});
 document.addEventListener('change',e=>{
   const t=e.target,[a,b,i]=t.id.split('-');if(a==='e'||!a)return;
