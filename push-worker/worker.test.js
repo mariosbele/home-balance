@@ -48,3 +48,15 @@ test('αποστολή: υπογραφή VAPID, κενό σώμα, επανάλ�
   const w = rows()[0].next_at; status = 201; await send(env, w); assert.equal(new Date(rows()[0].next_at).getUTCDate(), 9);
   status = 410; await send(env, rows()[0].next_at); assert.equal(rows().length, 0);
 });
+
+test('νούμερα: μόνο μετρητές, με κωδικό', async () => {
+  const hit = (e, origin = O) => worker.fetch(new Request('https://w.dev/hit', { method: 'POST', headers: { Origin: origin }, body: e }), env);
+  for (const e of ['open', 'open', 'icon', 'month']) assert.equal((await hit(e)).status, 204);
+  assert.equal((await hit('income=2500')).status, 400); assert.equal((await hit('open', 'https://evil.example')).status, 403);
+  const r = sql.prepare('SELECT * FROM counts ORDER BY event').all();
+  assert.deepEqual(r.map(x => [x.event, x.n]), [['icon', 1], ['month', 1], ['open', 2]]); assert.deepEqual(Object.keys(r[0]), ['day', 'event', 'n']);
+  const see = (key, e = { ...env, STATS_KEY: 'correct-horse-1' }) => worker.fetch(new Request('https://w.dev/stats', key == null ? {} : { method: 'POST', body: new URLSearchParams({ key }) }), e);
+  assert.equal((await see('x', env)).status, 503); assert.equal((await see('wrong')).status, 403);
+  assert.doesNotMatch(await (await see(null)).text(), /<table/);
+  const ok = await see('correct-horse-1'); assert.equal(ok.status, 200); assert.match(await ok.text(), /<td>2<\/td><td>1<\/td><td>0<\/td><td>1<\/td>/);
+});

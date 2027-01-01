@@ -32,6 +32,7 @@ async function setup(db) {
   await db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS reminders (endpoint TEXT PRIMARY KEY, days TEXT NOT NULL, hour INTEGER NOT NULL, tz TEXT NOT NULL, next_at INTEGER NOT NULL)'),
     db.prepare('CREATE INDEX IF NOT EXISTS reminders_next ON reminders (next_at)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS counts (day TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, event))'),
     db.prepare('CREATE TABLE IF NOT EXISTS vapid (id INTEGER PRIMARY KEY CHECK (id = 1), pub TEXT NOT NULL, jwk TEXT NOT NULL)'),
   ]);
   let row = await db.prepare('SELECT pub, jwk FROM vapid WHERE id = 1').first();
@@ -77,14 +78,46 @@ const int = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
 
 const daysOk = d => { if (!Array.isArray(d) || d.length !== 3) return false; const on = d.filter(x => x !== null); return on.length > 0 && on.every((x, i) => int(x, 1, 28) && (!i || on[i - 1] < x)); };
 
+// --- νούμερα: μόνο «+1» ανά ημέρα και είδος. Καμία ταυτότητα, IP, συσκευή ή ποσό.
+const EVENTS = ['open', 'icon', 'install', 'month'];
+const LABELS = { open: 'Ανοίγματα από browser', icon: 'Ανοίγματα από το εικονίδιο', install: 'Εγκαταστάσεις (Android, υπολογιστής)', month: 'Μήνες που συμπληρώθηκαν' };
+const today = (ms = Date.now()) => { const l = local(ms, 'Europe/Athens'), p = x => String(x).padStart(2, '0'); return `${l.year}-${p(l.month)}-${p(l.day)}`; };
+const sha = async t => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+async function same(a, b) { const [x, y] = await Promise.all([sha(a), sha(b)]); let d = 0; x.forEach((v, i) => d |= v ^ y[i]); return d === 0; }
+const page = (body, status = 200) => new Response(`<!DOCTYPE html><html lang="el"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Home Balance, νούμερα</title><style>body{font:16px/1.5 system-ui,sans-serif;background:#F4F1E9;color:#1E2620;max-width:820px;margin:0 auto;padding:28px 18px}h1,h2{color:#2F4A3C}section{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:9px 8px;border-bottom:1px solid #d9d5c8;text-align:right}th:first-child,td:first-child{text-align:left;white-space:nowrap}th{font-size:13px;color:#5d665f}input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #b9b5a8}button{background:#2F4A3C;color:#F4F1E9}</style>${body}</html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" } });
+const login = (note = '') => `<h1>Νούμερα του app</h1><form method="post"><p>${note}</p><label>Κωδικός <input type="password" name="key" autocomplete="current-password" required></label> <button>Δες τα νούμερα</button></form>`;
+function table(rows, len) {
+  const by = {}; for (const r of rows) ((by[r.day.slice(0, len)] ||= {})[r.event] ||= 0, by[r.day.slice(0, len)][r.event] += r.n);
+  const keys = Object.keys(by).sort().reverse();
+  return `<section><table><tr><th>${len === 7 ? 'Μήνας' : 'Ημέρα'}</th>${EVENTS.map(e => `<th>${LABELS[e]}</th>`).join('')}</tr>${keys.map(k => `<tr><td>${k.split('-').reverse().join('/')}</td>${EVENTS.map(e => `<td>${by[k][e] || 0}</td>`).join('')}</tr>`).join('')}</table></section>`;
+}
+async function stats(req, env) {
+  if (!env.STATS_KEY || env.STATS_KEY.length < 12) return page('<h1>Νούμερα του app</h1><p>Βάλε πρώτα ένα μυστικό STATS_KEY, τουλάχιστον 12 χαρακτήρων, στις ρυθμίσεις του Worker.</p>', 503);
+  if (req.method !== 'POST') return page(login());
+  const key = new URLSearchParams((await req.text()).slice(0, 500)).get('key') || '';
+  if (!await same(key, env.STATS_KEY)) return page(login('Λάθος κωδικός.'), 403);
+  await init(env);
+  const { results } = await env.DB.prepare('SELECT day, event, n FROM counts ORDER BY day').all();
+  const from = today(Date.now() - 30 * 864e5);
+  return page(`<h1>Νούμερα του app</h1>${results.length ? `<h2>Ανά μήνα</h2>${table(results, 7)}<h2>Τελευταίες 30 ημέρες</h2>${table(results.filter(r => r.day > from), 10)}` : '<p>Δεν υπάρχουν νούμερα ακόμη.</p>'}<p>Μετρούν ανοίγματα, όχι άτομα: όποιος ανοίγει το app δύο φορές μετράει δύο. Στο iPhone η εγκατάσταση δεν φαίνεται, φαίνονται όμως τα ανοίγματα από το εικονίδιο.</p>`);
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin'), path = new URL(req.url).pathname;
+    if (path === '/stats' && ['GET', 'POST'].includes(req.method)) return stats(req, env);
     if (!ORIGINS.includes(origin)) return new Response('Home Balance push', { status: path === '/' ? 200 : 403 });
     const headers = { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Cache-Control': 'no-store' };
     const reply = (status, body) => new Response(body ? JSON.stringify(body) : null, { status, headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
     if (req.method === 'GET' && path === '/key') return reply(200, { key: (await init(env)).pub });
+    if (req.method === 'POST' && path === '/hit') {
+      const e = (await req.text()).slice(0, 20);
+      if (!EVENTS.includes(e)) return reply(400, { error: 'event' });
+      await init(env);
+      await env.DB.prepare('INSERT INTO counts (day, event, n) VALUES (?, ?, 1) ON CONFLICT (day, event) DO UPDATE SET n = n + 1').bind(today(), e).run();
+      return reply(204);
+    }
     if (path !== '/sub' || !['POST', 'DELETE'].includes(req.method)) return reply(404, { error: 'not found' });
     const raw = await req.text(); let b;
     try { b = raw.length < 3000 && JSON.parse(raw); } catch {}

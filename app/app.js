@@ -23,6 +23,9 @@ const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.
 let prompt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;if(s&&!draft)draw(1)});
 const canPush=()=>!!HB_PUSH&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const api=async(method,path,body)=>{const x=await fetch(HB_PUSH+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body&&JSON.stringify(body)});if(!x.ok)throw Error('push '+x.status);return x};
+// Νούμερα: στέλνει μόνο μία λέξη (open, icon, install, month). Ποτέ ποσά ή ταυτότητα, και δεν γράφει τίποτα στη συσκευή.
+const hit=e=>{if(HB_PUSH&&location.hostname.endsWith('homebalance.gr'))fetch(HB_PUSH+'/hit',{method:'POST',body:e,keepalive:true}).catch(()=>{})};
+addEventListener('appinstalled',()=>hit('install'));
 const b64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 async function subscribe(){
   const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
@@ -156,6 +159,7 @@ close(){
   if(c==null||p==null||[c,p,i,...cats].some(Number.isNaN)){msg='Γράψε πιστωτική και ρεύμα ως ποσά, π.χ. 352 ή 352,40.';return 1}
   const ct=HB.sum(cats.map(x=>x||0));if(ct>c+.01){msg='Οι κατηγορίες ('+eur(ct)+') ξεπερνούν την πιστωτική ('+eur(c)+').';return 1}
   if(!s.entries[f.k]&&HB.cents(HB.sum(s.goals.map(g=>g.pct)))!==100){msg='Τα ποσοστά των στόχων πρέπει να αθροίζουν 100%. Διόρθωσέ τα στις Ρυθμίσεις.';return 1}
+  if(!own&&!s.entries[f.k]&&(f.k===now||f.k===HB.add(now,-1)))hit('month');
   HB.close(s,f.k,{card:c,power:p,income:i??s.entries[f.k]?.income??null,cats:ct?cats.map(x=>x||0):null});sel=f.k;draft=null;push(HB.note({...s,notify:{}},f.k));if(f.k===now)sync();navigator.storage?.persist?.();
 },
 addf(){s.cfg.fixed.push({name:'',amount:0});return 1},rmf(i){s.cfg.fixed.splice(i,1);return 1},
@@ -194,6 +198,7 @@ HBStore.load().catch(()=>null).then(x=>{
   // το παλιό παράδειγμα γραφόταν στα δεδομένα του χρήστη: αν δεν έχει πειραχτεί, φεύγει
   if(ok(x)&&x.demo){if(HB.keys(x).map(k=>x.entries[k].card).join()==='352,604,480,415,530')x=null;else delete x.demo}
   if(ok(x))s=HB.upgrade(x);else{s=blank();fresh=true}
+  hit(installed()?'icon':'open');
   go(location.hash.slice(1)||'month');history.replaceState(null,'',location.pathname);
   // ανανέωση της σύνδεσης μία φορά την εβδομάδα, γιατί οι browsers αλλάζουν τη διεύθυνση συσκευής
   if(s.notify.on&&Date.now()-(s.notify.synced||0)>7*864e5)sync();
