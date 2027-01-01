@@ -110,11 +110,13 @@
   .field input::placeholder{color:#9aa39c;}
   .btn{width:100%;padding:16px;background:var(--green);color:var(--cream);border:none;border-radius:11px;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:all .25s ease;letter-spacing:0.01em;}
   .btn:hover{background:var(--green-deep);transform:translateY(-1px);}
-  .start-h{font-size:24px;margin-bottom:20px;}
-  .start-btn{display:block;text-align:center;text-decoration:none;}
-  .btn.alt{background:transparent;color:var(--green);border:1px solid var(--line);margin-top:12px;}
-  .btn.alt:hover{background:var(--cream);}
-  .form-note a{color:var(--green);}
+  .start-h{font-size:24px;margin-bottom:8px;}
+  .hero-cta{display:flex;gap:12px;margin-top:26px;}
+  .hero-cta .btn{text-align:center;text-decoration:none;padding:16px 14px;}
+  .btn.alt{background:transparent;color:var(--green);border:1px solid var(--line);}
+  .btn.alt:hover{background:#fff;}
+  .hero-note{font-size:13px;color:var(--muted);line-height:1.5;margin-top:14px;}
+  .hero-note a{color:var(--green);}
   .form-note{font-size:12px;color:var(--muted);text-align:center;margin-top:14px;line-height:1.5;}
   .form-success{display:none;text-align:center;padding:18px 6px;}
   .form-success.show{display:block;}
@@ -176,6 +178,8 @@
   .final h2{color:var(--cream);max-width:16em;margin:0 auto 18px;}
   .final p{color:rgba(244,241,233,0.78);max-width:34em;margin:0 auto 34px;font-size:17px;}
   .final .btn{display:inline-block;width:auto;padding:16px 44px;background:var(--gold-bright);color:var(--green-deep);text-decoration:none;}
+  .final .final-pdf{margin:22px auto 0;font-size:14px;}
+  .final-pdf a{color:inherit;}
   .final .btn:hover{background:var(--gold-bright-h);}
 
   /* ---------- footer ---------- */
@@ -215,7 +219,12 @@
   @media(max-width:860px){
     .hero-grid,.exp-grid{grid-template-columns:1fr;gap:40px;}
     .feat-grid,.rule-grid,.tip-grid{grid-template-columns:1fr;}
-    .hero{padding:40px 0 64px;}
+    .hero{padding:20px 0 64px;}
+    .hero-grid{gap:28px;}
+    .hero h1{font-size:34px;margin-bottom:16px;}
+    .hero-sub{font-size:16px;margin-bottom:20px;}
+    .hero-cta{margin-top:0;}
+    .hero-badges,.hero-note{display:none;}
     section.block{padding:60px 0;}
   }
   /* CONSENT / FORM EXTRAS */
@@ -257,7 +266,7 @@
       <img src="logo.png" class="brand-mark" alt="Home Balance" width="40" height="38" style="object-fit:contain;">
       <span class="brand-name">Home Balance</span>
     </div>
-    <a href="app/" class="nav-cta">Άνοιξε το app</a>
+    <a href="#signup" class="nav-cta">Newsletter</a>
   </div>
 </nav>
 
@@ -268,6 +277,11 @@
       <span class="eyebrow">Δωρεάν μέθοδος & app</span>
       <h1>Οικονομική ισορροπία.<br><em>Για σένα. Για την οικογένειά σου.</em></h1>
       <p class="hero-sub">Δες καθαρά τα οικονομικά του σπιτιού - πόσα μπαίνουν, πόσα φεύγουν, πόσο κοντά είσαι στους στόχους σου. <strong>Το στήνεις σε 10 λεπτά και το συντηρείς σε 2 λεπτά τον μήνα.</strong></p>
+      <div class="hero-cta">
+        <a href="app/" class="btn">Άνοιξε το app</a>
+        <a href="app/#paradeigma" class="btn alt">Δες παράδειγμα</a>
+      </div>
+      <p class="hero-note">Χωρίς εγγραφή. Άνοιξέ το από το κινητό σου, γιατί τα ποσά μένουν μόνο στη συσκευή όπου τα γράφεις. <a href="Home_Balance_Method.pdf" target="_blank" rel="noopener">Η μέθοδος σε 2 σελίδες (PDF)</a></p>
       <div class="hero-badges">
         <span class="hb"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="#4A6453" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg> Στο κινητό σου, χωρίς App Store</span>
         <span class="hb"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="#4A6453" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg> Τα δεδομένα μένουν δικά σου</span>
@@ -275,12 +289,39 @@
       </div>
     </div>
 
-    <div class="signup reveal in" id="start">
-      <h2 class="start-h">Ξεκίνα τώρα, χωρίς εγγραφή.</h2>
-      <a href="app/" class="btn start-btn">Άνοιξε το app</a>
-      <a href="app/#paradeigma" class="btn alt start-btn">Δες πρώτα ένα παράδειγμα</a>
-      <p class="form-note">Άνοιξέ το από το κινητό σου: τα ποσά μένουν μόνο στη συσκευή όπου τα γράφεις.</p>
-      <p class="form-note"><a href="Home_Balance_Method.pdf" target="_blank" rel="noopener">Διάβασε τη μέθοδο σε 2 σελίδες (PDF)</a></p>
+    <div class="signup reveal in" id="signup">
+      <form id="leadForm" novalidate>
+        <h2 class="start-h">Γράψου στο newsletter</h2>
+        <p class="signup-label">Πρακτικές συμβουλές για τα οικονομικά του σπιτιού και η μέθοδος στο email σου. Προαιρετικά, το app ανοίγει και χωρίς αυτό.</p>
+        <div class="field"><input type="text" id="name" name="name" autocomplete="given-name" aria-label="Το όνομά σου" placeholder="Το όνομά σου" required></div>
+        <div class="field"><input type="email" id="email" name="email" autocomplete="email" inputmode="email" aria-label="Το email σου" placeholder="Το email σου" required></div>
+        <div class="hp-field" aria-hidden="true"><label for="hb-site">Άφησε το πεδίο κενό</label><input type="text" id="hb-site" name="hb-site" tabindex="-1" autocomplete="off"></div>
+        <div class="field-consent">
+          <input type="checkbox" id="consent">
+          <label for="consent">Θέλω να λαμβάνω το newsletter και συμφωνώ με την <a href="privacy.html" target="_blank" rel="noopener">Πολιτική Απορρήτου</a>.</label>
+        </div>
+        <button type="submit" class="btn" id="leadBtn">Γράψε με στο newsletter</button>
+        <p class="form-error" id="formError" role="alert"></p>
+        <p class="form-note">Θα λάβεις ένα email επιβεβαίωσης. Διαγράφεσαι με ένα κλικ, όποτε θέλεις.</p>
+      </form>
+      <div class="form-success" id="success" role="status" aria-live="polite">
+        <div class="check">✓</div>
+        <h3>Ένα βήμα ακόμα!</h3>
+        <p>Σου έστειλα ένα email επιβεβαίωσης. Πάτα τον σύνδεσμο μέσα σε αυτό για να ολοκληρωθεί η εγγραφή σου. Αν δεν το βρίσκεις στο inbox, τσέκαρε στα ανεπιθύμητα.</p>
+        <div class="success-follow">
+          <p>Όσο το περιμένεις, ακολούθησέ με για συμβουλές κάθε εβδομάδα:</p>
+          <div class="sf-links">
+            <a href="https://www.instagram.com/marios_bele?igsh=NTZxc3ZnaDU2Mnh3" target="_blank" rel="noopener">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor"/></svg>
+              Instagram
+            </a>
+            <a href="https://www.tiktok.com/@marios_belechris?_r=1&_t=ZN-96nhvmxG98I" target="_blank" rel="noopener">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5c.3 0 .6 0 .9.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 3c.5 2.5 2.3 4.3 4.8 4.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              TikTok
+            </a>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </header>
@@ -406,56 +447,13 @@
   </div>
 </section>
 
-<!-- NEWSLETTER -->
-<section class="block" id="signup">
-  <div class="wrap hero-grid">
-    <div class="reveal">
-      <div class="sec-eyebrow">Newsletter, προαιρετικά</div>
-      <h2>Θέλεις συμβουλές στο email σου;</h2>
-      <p style="color:var(--muted);margin-top:16px;font-size:17px;">Πρακτικές ιδέες για τα οικονομικά του σπιτιού και νέα του Home Balance. Το app δουλεύει και χωρίς αυτό.</p>
-    </div>
-    <div class="signup reveal">
-      <form id="leadForm" novalidate>
-        <p class="signup-label">Το email σου, μόνο αν θέλεις νέα μου.</p>
-        <div class="field"><input type="text" id="name" name="name" autocomplete="given-name" aria-label="Το όνομά σου" placeholder="Το όνομά σου" required></div>
-        <div class="field"><input type="email" id="email" name="email" autocomplete="email" inputmode="email" aria-label="Το email σου" placeholder="Το email σου" required></div>
-        <div class="hp-field" aria-hidden="true"><label for="hb-site">Άφησε το πεδίο κενό</label><input type="text" id="hb-site" name="hb-site" tabindex="-1" autocomplete="off"></div>
-        <div class="field-consent">
-          <input type="checkbox" id="consent">
-          <label for="consent">Θέλω να λαμβάνω το newsletter και συμφωνώ με την <a href="privacy.html" target="_blank" rel="noopener">Πολιτική Απορρήτου</a>.</label>
-        </div>
-        <button type="submit" class="btn" id="leadBtn">Γράψε με στο newsletter</button>
-        <p class="form-error" id="formError" role="alert"></p>
-        <p class="form-note">Θα λάβεις ένα email επιβεβαίωσης. Διαγράφεσαι με ένα κλικ, όποτε θέλεις.</p>
-      </form>
-      <div class="form-success" id="success" role="status" aria-live="polite">
-        <div class="check">✓</div>
-        <h3>Ένα βήμα ακόμα!</h3>
-        <p>Σου έστειλα ένα email επιβεβαίωσης. Πάτα τον σύνδεσμο μέσα σε αυτό για να ολοκληρωθεί η εγγραφή σου. Αν δεν το βρίσκεις στο inbox, τσέκαρε στα ανεπιθύμητα.</p>
-        <div class="success-follow">
-          <p>Όσο το περιμένεις, ακολούθησέ με για συμβουλές κάθε εβδομάδα:</p>
-          <div class="sf-links">
-            <a href="https://www.instagram.com/marios_bele?igsh=NTZxc3ZnaDU2Mnh3" target="_blank" rel="noopener">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor"/></svg>
-              Instagram
-            </a>
-            <a href="https://www.tiktok.com/@marios_belechris?_r=1&_t=ZN-96nhvmxG98I" target="_blank" rel="noopener">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5c.3 0 .6 0 .9.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 3c.5 2.5 2.3 4.3 4.8 4.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              TikTok
-            </a>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- FINAL CTA -->
 <section class="final">
   <div class="wrap reveal">
     <h2>Ξεκίνα το δικό σου πείραμα σήμερα.</h2>
     <p>Δωρεάν, χωρίς δεσμεύσεις. Ανοίγεις το app και ξεκινάς, χωρίς εγγραφή.</p>
     <a href="app/" class="btn">Άνοιξε το app</a>
+    <p class="final-pdf"><a href="Home_Balance_Method.pdf" target="_blank" rel="noopener">Διάβασε πρώτα τη μέθοδο (PDF, 2 σελίδες)</a></p>
   </div>
 </section>
 
