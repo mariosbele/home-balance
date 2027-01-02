@@ -4,9 +4,11 @@ const $=i=>document.getElementById(i),esc=t=>String(t??'').replace(/[&<>"']/g,c=
 let now=HB.key(new Date());
 const uid=()=>'g'+Math.random().toString(36).slice(2,8);
 const CATS=['Σούπερ μάρκετ','Φαγητό έξω','Μεταφορές','Υγεία','Άλλα'];
+// μόνο στο παράδειγμα η δεύτερη κατηγορία λέγεται «Καύσιμα». Στα δεδομένα των χρηστών τα ονόματα μένουν ίδια.
+const cats=()=>s?.demo?CATS.map((x,i)=>i===1?'Καύσιμα':x):CATS;
 function sample(){
   const s={house:'Το σπίτι μου',cfg:{income:2500,fun:600,fixed:[['Ενοίκιο / Δόση',550],['Κινητά / Internet',30],['Ασφάλειες',100],['Συνδρομές',18]].map(([name,amount])=>({name,amount}))},
-    goals:[['Σπίτι',40000,50,17500],['Ασφαλείας',9000,20,1500],['Ταξίδια',5000,20,500],['Παιδικά',3000,10,200]].map(([name,target,pct,base],i)=>({id:'g'+i,name,target,pct,base})),
+    goals:[['Σπίτι',40000,50,17500],['Ασφαλείας',15000,20,1500],['Ταξίδια',5000,20,500],['Παιδικά',3000,10,200]].map(([name,target,pct,base],i)=>({id:'g'+i,name,target,pct,base})),
     assets:[{name:'ETF',value:1180,cost:1000},{name:'Αμοιβαίο κεφάλαιο',value:2150,cost:1900}],
     entries:{},demo:true,notify:{on:false,days:[3,5,7],hour:20,hide:false}};
   [[352,55,[170,95,40,15,32]],[604,71,[226,220,60,18,80]],[480,96,[215,120,95,0,50]],[415,62,[205,110,45,25,30]],[530,58,[240,165,50,20,55]]].forEach(([card,power,cats],i)=>HB.close(s,HB.add(now,i-5),{card,power,cats}));
@@ -57,7 +59,7 @@ async function prepare(){
   for(const b of $('share').querySelectorAll('[aria-pressed]'))b.setAttribute('aria-pressed',b.dataset.a==='shpct:'+(o.pct?1:0)||b.dataset.a==='shpdf:'+(o.pdf?1:0));
   $('sh-tip').textContent=o.pct?'Δεν φαίνεται κανένα ποσό, ούτε το όνομα του νοικοκυριού ή οι επενδύσεις σου. Φαίνονται τα ονόματα των στόχων.':'Φαίνονται όλα τα ποσά. Στείλε το μόνο σε άτομα που εμπιστεύεσαι.';
   try{
-    const k=sel&&s.entries[sel]?sel:HB.keys(s).at(-1),d={what:o.what,k,list:k?last6():[],pct:o.pct,names:CATS},cs=await HBShare[o.pdf?'pages':'image'](s,d);
+    const k=sel&&s.entries[sel]?sel:HB.keys(s).at(-1),d={what:o.what,k,list:k?last6():[],pct:o.pct,names:cats()},cs=await HBShare[o.pdf?'pages':'image'](s,d);
     const b=o.pdf?await HBShare.pdf(cs,'Home Balance, '+HB.name(k)):await HBShare.png(cs);
     if(sh!==o||o.turn!==turn)return; // άλλαξε επιλογή στο μεταξύ
     cs.forEach((c,i)=>{c.setAttribute('role','img');c.setAttribute('aria-label','Προεπισκόπηση'+(cs.length>1?', σελίδα '+(i+1):''))});
@@ -90,7 +92,7 @@ function flow(list){
 function pie(c,total){
   const C=['--c1','--c2','--c3','--c4','--c5'],pt=(a,r)=>(100+r*Math.sin(a)).toFixed(2)+' '+(100-r*Math.cos(a)).toFixed(2);let a=0;
   const parts=c.map((v,i)=>{const f=v/total,b=a+f*2*Math.PI,mid=(a+b)/2,o={v,i,f,mid,d:f>.9999?'M100 4a96 96 0 1 1-.01 0z':`M100 100L${pt(a,96)}A96 96 0 ${f>.5?1:0} 1 ${pt(b,96)}z`};a=b;return o}).filter(x=>x.v>0);
-  return `<div class="pie"><svg viewBox="0 0 200 200" role="img" aria-label="${parts.map(x=>CATS[x.i]+' '+Math.round(x.f*100)+'%').join(', ')}">${parts.map(x=>`<path d="${x.d}" fill="var(${C[x.i]})" stroke="var(--cream)" stroke-width="2" stroke-linejoin="round"><title>${CATS[x.i]}: ${eur(x.v)}</title></path>`).join('')}${parts.filter(x=>x.f>=.08).map(x=>`<text x="${pt(x.f>.9999?0:x.mid,x.f>.9999?0:62).split(' ')[0]}" y="${+pt(x.mid,x.f>.9999?0:62).split(' ')[1]+5}" text-anchor="middle">${Math.round(x.f*100)}%</text>`).join('')}</svg><div>${parts.map(x=>`<div class="row"><span><i style="background:var(${C[x.i]})"></i>${CATS[x.i]}${x.f<.08?` <small>${x.f<.005?'κάτω από 1':Math.round(x.f*100)}%</small>`:''}</span><b>${eur(x.v)}</b></div>`).join('')}</div></div>`;
+  return `<div class="pie"><svg viewBox="0 0 200 200" role="img" aria-label="${parts.map(x=>cats()[x.i]+' '+Math.round(x.f*100)+'%').join(', ')}">${parts.map(x=>`<path d="${x.d}" fill="var(${C[x.i]})" stroke="var(--cream)" stroke-width="2" stroke-linejoin="round"><title>${cats()[x.i]}: ${eur(x.v)}</title></path>`).join('')}${parts.filter(x=>x.f>=.08).map(x=>`<text x="${pt(x.f>.9999?0:x.mid,x.f>.9999?0:62).split(' ')[0]}" y="${+pt(x.mid,x.f>.9999?0:62).split(' ')[1]+5}" text-anchor="middle">${Math.round(x.f*100)}%</text>`).join('')}</svg><div>${parts.map(x=>`<div class="row"><span><i style="background:var(${C[x.i]})"></i>${cats()[x.i]}${x.f<.08?` <small>${x.f<.005?'κάτω από 1':Math.round(x.f*100)}%</small>`:''}</span><b>${eur(x.v)}</b></div>`).join('')}</div></div>`;
 }
 const V={
 month(){
@@ -124,7 +126,7 @@ hist(){
   return `<section><h2>Εισόδημα, έξοδα, αποταμίευση</h2>${flow(list)}<p class="m" aria-live="polite"><b>${HB.name(sel)}:</b> εισόδημα ${eur(r0.income)}, έξοδα ${eur(r0.out)}, αποταμίευση ${eur(r0.saved)}. Τα έξοδα δεν περιλαμβάνουν το Fun.</p></section>
   <section><h2>Πιστωτική ανά μήνα</h2>${cols(list,x=>x.e.card,'πιστωτική')}<p class="m">Ποσά σε €. Πάτησε έναν μήνα για να αλλάξει όλη η αναφορά.</p></section>
   <section><h2>Πού πήγαν, ${HB.name(sel)}</h2>${ct?pie(c,ct):`<p>Δεν έχεις γράψει κατηγορίες για αυτόν τον μήνα.</p><button class="alt" data-a="edit:${sel}" style="margin-top:12px">Πρόσθεσε κατηγορίες</button>`}</section>
-  ${withC.length>1?`<section><h2>Εξέλιξη κατηγοριών</h2><p class="m">Ίδια κλίμακα παντού. Δίπλα στο όνομα, το ποσό του μήνα: ${HB.name(sel)}.</p>${CATS.map((n,i)=>`<div class="mini"><span>${n}<br><b>${c?eur(c[i]):'–'}</b></span><div role="img" aria-label="${n}: ${list.map(x=>HB.S[+x.k.slice(5)-1]+' '+(x.e?.cats?eur(x.e.cats[i]):'χωρίς στοιχεία')).join(', ')}">${list.map(x=>`<i class="${x.k===sel?'on':''}" style="height:${x.e?.cats?x.e.cats[i]/cm*56:0}px"></i>`).join('')}</div></div>`).join('')}<div class="mini ax"><span></span><div>${list.map(x=>`<span>${HB.S[+x.k.slice(5)-1]}</span>`).join('')}</div></div></section>`:''}
+  ${withC.length>1?`<section><h2>Εξέλιξη κατηγοριών</h2><p class="m">Ίδια κλίμακα παντού. Δίπλα στο όνομα, το ποσό του μήνα: ${HB.name(sel)}.</p>${cats().map((n,i)=>`<div class="mini"><span>${n}<br><b>${c?eur(c[i]):'–'}</b></span><div role="img" aria-label="${n}: ${list.map(x=>HB.S[+x.k.slice(5)-1]+' '+(x.e?.cats?eur(x.e.cats[i]):'χωρίς στοιχεία')).join(', ')}">${list.map(x=>`<i class="${x.k===sel?'on':''}" style="height:${x.e?.cats?x.e.cats[i]/cm*56:0}px"></i>`).join('')}</div></div>`).join('')}<div class="mini ax"><span></span><div>${list.map(x=>`<span>${HB.S[+x.k.slice(5)-1]}</span>`).join('')}</div></div></section>`:''}
   <section><h2>Πρόοδος στόχων</h2>${s.goals.map(g=>{const r=HB.goal(s,g);return `<div class="goal"><div><span>${esc(g.name)}</span><span class="num">${Math.round(r.progress*100)}%</span></div><div class="bar"><i style="width:${r.progress*100}%"></i></div><small>${g.target?`${eur(r.cur)} από ${eur(g.target)}`:'Χωρίς ποσό στόχου'}</small></div>`}).join('')||'<p>Δεν υπάρχουν στόχοι ακόμη.</p>'}<p class="m" style="margin-top:10px">Η εικόνα είναι η σημερινή, όποιον μήνα κι αν διαλέξεις.</p></section>
   <section><h2>Όλοι οι μήνες</h2>${ks.map(k=>{const r=HB.month(s.cfg,s.entries[k]);return `<div class="row"><span><b>${HB.name(k)}</b><br><small>Έσοδα ${eur(r.income)}, έξοδα ${eur(r.out)}, Fun ${eur(r.fun)}</small></span><span style="text-align:right"><b>${eur(r.saved)}</b><br><button data-a="edit:${k}" aria-label="Διόρθωση ${HB.name(k)}">Διόρθωση</button></span></div>`}).join('')||'<p>Δεν υπάρχει μήνας ακόμη.</p>'}<p style="margin-top:16px"><button class="alt" data-a="new:${ks.length?HB.add(ks.at(-1),-1):now}">Προσθήκη παλιότερου μήνα</button></p></section>`;
 },
@@ -155,7 +157,7 @@ function form(){
   $('hero').innerHTML=`<h1>${ed?'Διόρθωση':'Νέος μήνας'}</h1><div class="big" id="live"></div><p id="liveT"></p>`;
   return `<section class="f"><label for="e-k">Μήνας<select id="e-k" ${ed?'disabled':''}>${Array.from({length:36},(_,i)=>HB.add(now,-i)).filter(k=>k===f.k||!s.entries[k]).map(k=>`<option value="${k}" ${k===f.k?'selected':''}>${HB.name(k)}</option>`).join('')}</select></label>
   ${inp('e-card','Πιστωτική',f.card,'το σύνολο του λογαριασμού')}${inp('e-power','Ρεύμα',f.power,'γράψε 0 αν δεν ήρθε λογαριασμός')}${inp('e-income','Εισόδημα',f.income,'κενό = '+eur(ed?ed.income:HB.income(s.cfg,f.k)))}
-  <details ${f.cats.some(Boolean)?'open':''}><summary>Ανάλυση πιστωτικής (προαιρετικό)</summary><div class="two">${CATS.map((n,i)=>inp('e-cat-'+i,n,f.cats[i])).join('')}</div></details>
+  <details ${f.cats.some(Boolean)?'open':''}><summary>Ανάλυση πιστωτικής (προαιρετικό)</summary><div class="two">${cats().map((n,i)=>inp('e-cat-'+i,n,f.cats[i])).join('')}</div></details>
   <p class="err" role="alert">${esc(msg)}</p><div><button class="dark" data-a="close">Κλείσε τον μήνα</button> <button data-a="cancel">Άκυρο</button></div></section>`;
 }
 const val=v=>num(v??'');
@@ -168,7 +170,7 @@ function draw(keep){
   live();if(!keep)scrollTo(0,0);
 }
 let tm;function push(x){$('toast').innerHTML=`<div class="push"><img src="../logo.png" alt=""><span><small>Home Balance, τώρα</small><b>${esc(x.title)}</b>${esc(x.body)}</span></div>`;$('toast').classList.add('in');clearTimeout(tm);tm=setTimeout(()=>$('toast').classList.remove('in'),4500)}
-const open=(k)=>{const e=s.entries[k];draft={k,card:e?show(e.card):'',power:e?show(e.power):'',income:e&&e.income!==HB.income(s.cfg,k)?show(e.income):'',cats:CATS.map((_,i)=>e?.cats?.[i]?show(e.cats[i]):'')};tab='month'};
+const open=(k)=>{const e=s.entries[k];draft={k,card:e?show(e.card):'',power:e?show(e.power):'',income:e&&e.income!==HB.income(s.cfg,k)?show(e.income):'',cats:cats().map((_,i)=>e?.cats?.[i]?show(e.cats[i]):'')};tab='month'};
 const A={
 tab(k){tab=k;draft=null;ask=''},sel(k){sel=k;return 1},new(k){while(s.entries[k])k=HB.add(k,-1);open(k)},edit(k){open(k)},cancel(){draft=null},
 close(){
