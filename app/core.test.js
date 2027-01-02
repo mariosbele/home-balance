@@ -19,3 +19,6 @@ a.deepEqual(H.order([6,null,7],0),[6,null,7]);a.deepEqual(H.order([9,null,7],0),
 a.equal(H.kind([3,null,7],6),'fill');a.equal(H.kind([null,5,null],2),'remind');a.equal(H.kind([null,null,7],9),'result');
 a.deepEqual(H.upgrade({notify:{day:10}}).notify.days,[10,12,14]);a.deepEqual([3,4,5,6,7,20].map(d=>H.kind([3,5,7],d)),['fill','fill','remind','remind','result','result']);
 console.log('OK');
+// παλιές πέντε κατηγορίες σε τέσσερις: ίδιο σύνολο, τίποτα δεν εμφανίζεται ως καύσιμα, δεύτερη φορά δεν αλλάζει κάτι
+{ const o = { notify: { days: [3,5,7] }, entries: { '2026-05': { cats: [100.5,40,15,32,20.1] }, '2026-06': { cats: null }, '2026-07': { cats: [1,2,3,4] } } };
+  H.upgrade(H.upgrade(o)); const e = o.entries; a.deepEqual(e['2026-05'].cats,[100.5,0,32,75.1]); a.deepEqual(e['2026-05'].cats5,[100.5,40,15,32,20.1]); a.equal(e['2026-06'].cats,null); a.deepEqual(e['2026-07'].cats,[1,2,3,4]); }

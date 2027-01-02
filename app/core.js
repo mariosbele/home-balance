@@ -77,7 +77,10 @@
     for (let j = i - 1, p = d[i]; j >= 0; j--) if (d[j] != null) p = d[j] = Math.min(d[j], p - 1);
     return d;
   };
-  const upgrade = s => { const n = s.notify; if (!Array.isArray(n.days)) { const d = Math.min(24, n.day || 5); n.days = d === 5 ? [3, 5, 7] : [d, d + 2, d + 4]; delete n.day; n.synced = 0; } return s; };
+  // Κατηγορίες πιστωτικής: σούπερ μάρκετ, καύσιμα, φαρμακείο, άλλα. Οι παλιές ήταν πέντε (σούπερ, φαγητό έξω, μεταφορές, υγεία, άλλα).
+  // Η υγεία πάει στο φαρμακείο, το φαγητό έξω και οι μεταφορές στα άλλα. Το σύνολο μένει ίδιο και τα παλιά ποσά κρατιούνται στο cats5.
+  const recat = s => { for (const e of Object.values(s.entries || {})) if (e.cats && e.cats.length === 5) { const [a, b, c, d, x] = e.cats.map(v => v || 0); e.cats5 = e.cats; e.cats = [a, 0, d, cents(b + c + x)]; } };
+  const upgrade = s => { recat(s); const n = s.notify; if (!Array.isArray(n.days)) { const d = Math.min(24, n.day || 5); n.days = d === 5 ? [3, 5, 7] : [d, d + 2, d + 4]; delete n.day; n.synced = 0; } return s; };
   const kind = (days, day) => ['fill', 'remind', 'result'][[2, 1, 0].find(i => days[i] != null && day >= days[i]) ?? Math.max(0, days.findIndex(x => x != null))];
   root.HB = { slot, order, upgrade, kind, key, income, blank, M, S, sum, cents, add, name, short, month, keys, pace, close, current, got, goal, eur, note };
 })(globalThis);
