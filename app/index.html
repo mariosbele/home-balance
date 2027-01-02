@@ -19,12 +19,21 @@
 <div id="demo" hidden><div class="w"><span><b>Παράδειγμα.</b> Πάτα ό,τι θες, δεν αποθηκεύεται.</span><button data-a="mine">Στα δικά μου</button></div></div>
 <header><div class="w"><div class="top"><img src="../logo.png" alt=""><span>Home Balance</span><button id="see" data-a="demo">Δες παράδειγμα</button></div><div id="hero"></div></div></header>
 <main class="w" id="app"><noscript><p>Το app χρειάζεται JavaScript.</p></noscript></main>
+<dialog id="share" aria-labelledby="sh-h"><div class="sh">
+<div class="sh-top"><h2 id="sh-h">Μοιράσου</h2><button class="del" data-a="shx" aria-label="Κλείσιμο">×</button></div>
+<div class="seg" role="group" aria-label="Τι θα φαίνεται"><button data-a="shpct:1" aria-pressed="true">Μόνο ποσοστά<small>για φίλους</small></button><button data-a="shpct:0" aria-pressed="false">Με ποσά<small>για σύντροφο</small></button></div>
+<div class="seg" id="sh-pdf" role="group" aria-label="Μορφή"><button data-a="shpdf:0" aria-pressed="true">Εικόνα</button><button data-a="shpdf:1" aria-pressed="false">Αναφορά PDF</button></div>
+<div id="sh-view" tabindex="0" role="region" aria-label="Προεπισκόπηση"></div>
+<p class="m" id="sh-tip" aria-live="polite"></p><p class="err" id="sh-err" role="alert"></p>
+<button class="dark" id="sh-go" data-a="shgo" disabled>Στείλε</button>
+</div></dialog>
 <div id="toast" role="status"></div>
 <nav aria-label="Κύρια"><div id="tabs"></div></nav>
 <script src="config.js"></script>
 <script src="core.js"></script>
 <script src="store.js"></script>
 <script src="xlsx.js"></script>
+<script src="share.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

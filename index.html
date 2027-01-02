@@ -164,6 +164,13 @@
   .rule h3{font-family:'Literata',Georgia,serif;font-size:20px;font-weight:500;color:var(--green);margin:6px 0 10px;}
   .rule p{font-size:14.5px;color:var(--muted);}
 
+  /* ---------- share ---------- */
+  .share-grid{display:grid;grid-template-columns:1.1fr 0.9fr;gap:48px;align-items:center;}
+  .share-grid h3{font-family:'Literata',Georgia,serif;font-size:20px;font-weight:500;color:var(--green);margin:28px 0 8px;}
+  .share-grid p{color:var(--muted);font-size:16px;}
+  .share-grid .share-safe{font-size:14px;margin-top:28px;padding-top:18px;border-top:1px solid var(--line);}
+  .share-grid img{display:block;width:100%;max-width:360px;height:auto;margin:0 auto;border-radius:16px;box-shadow:0 24px 60px -32px rgba(34,56,45,0.5);}
+
   /* ---------- experiment ---------- */
   .exp-grid{display:grid;grid-template-columns:0.9fr 1.1fr;gap:48px;align-items:center;}
   .exp-card{background:var(--green);color:var(--cream);border-radius:20px;padding:40px;}
@@ -217,7 +224,7 @@
   .reveal.in{opacity:1;transform:none;}
 
   @media(max-width:860px){
-    .hero-grid,.exp-grid{grid-template-columns:1fr;gap:40px;}
+    .hero-grid,.exp-grid,.share-grid{grid-template-columns:1fr;gap:40px;}
     .feat-grid,.rule-grid,.tip-grid{grid-template-columns:1fr;}
     .hero{padding:20px 0 64px;}
     .hero-grid{gap:28px;}
@@ -417,6 +424,22 @@
         <p>Βάλε το ποσό του μήνα σε μία κάρτα μόνο για αυτό ή, αν προτιμάς μετρητά, σε έναν φάκελο. Το υπόλοιπο σου λέει αμέσως τι ξόδεψες.</p>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- SHARE -->
+<section class="block">
+  <div class="wrap share-grid">
+    <div class="reveal">
+      <div class="sec-eyebrow">Μοιράσου το</div>
+      <h2>Η πρόοδος αξίζει να φαίνεται.</h2>
+      <h3>Με τους φίλους σου, την πρόοδό σου</h3>
+      <p>Στείλε μια εικόνα με το ποσοστό που αποταμίευσες και πόσο κοντά είσαι στους στόχους σου. Χωρίς κανένα ποσό.</p>
+      <h3>Με τον/την σύντροφό σου, όλη την εικόνα</h3>
+      <p>Στείλε την οικονομική σας ανάπτυξη με λεπτομέρειες: εισόδημα, έξοδα, στόχους και επενδύσεις, σε εικόνα ή σε PDF. Έτσι αποφασίζετε μαζί, με τα ίδια νούμερα μπροστά σας.</p>
+      <p class="share-safe">Πατάς «Μοιράσου» στο app, βλέπεις τι θα σταλεί και διαλέγεις σε ποιον. Το αρχείο φτιάχνεται στο κινητό σου και δεν περνά από εμένα.</p>
+    </div>
+    <div class="reveal"><img src="share-sample.webp" width="720" height="900" loading="lazy" alt="Παράδειγμα εικόνας από το app: πρόοδος 40% σε όλους τους στόχους, χωρίς ποσά."></div>
   </div>
 </section>
 

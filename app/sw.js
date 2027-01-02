@@ -1,8 +1,8 @@
 // Άλλαζε το VERSION σε κάθε αλλαγή αρχείου του app, αλλιώς οι χρήστες μένουν στην παλιά έκδοση.
-const VERSION = '7';
+const VERSION = '8';
 importScripts('config.js', 'core.js', 'store.js');
 const CACHE = 'hb-app-' + VERSION;
-const FILES = ['./', 'app.css', 'app.js', 'config.js', 'core.js', 'store.js', 'xlsx.js', 'manifest.webmanifest', 'icon-192.png', '../logo.png',
+const FILES = ['./', 'app.css', 'app.js', 'config.js', 'core.js', 'store.js', 'xlsx.js', 'share.js', 'manifest.webmanifest', 'icon-192.png', '../logo.png',
   '../literata-greek.woff2', '../literata-latin.woff2', '../manrope-greek.woff2', '../manrope-latin.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('hb-app-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
